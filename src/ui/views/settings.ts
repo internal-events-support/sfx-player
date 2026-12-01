@@ -103,7 +103,7 @@ function keysPane(): HTMLElement {
   const keys: [string, string][] = [
     ['GO', 'Space'], ['Preview the selected cue', 'V'], ['Pause or resume the selected cue', 'P'], ['Stop the selected cue', 'S'],
     ['Pause all / resume all', '[  ]'], ['Panic (twice: stop at once)', 'Esc'], ['Load the selected cue', 'L'],
-    ['Edit number / name / notes', 'N  Q  O'], ['Edit target / pre-wait / duration / post-wait', 'T  E  D  W'], ['Change continue', 'C'], ['Flag', 'F'],
+    ['Edit number / name / notes', 'N  Q  O'], ['Edit target / pre-wait / duration / post-wait', 'T  E  D  W'], ['Change continue', 'C'],
     ['New audio / fade / group cue', 'Ctrl 1  Ctrl 7  Ctrl 0'], ['Move the playhead', 'Ctrl Shift ↑ ↓'], ['Move the selected cues', 'Ctrl Alt ↑ ↓'],
     ['Edit / Show mode', 'Ctrl Shift [  ]'], ['Undo / redo', 'Ctrl Z  Ctrl Shift Z'], ['Save / Save As / Open / New', 'Ctrl S  Ctrl Shift S  Ctrl O  Ctrl N'],
   ];

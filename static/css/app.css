@@ -84,6 +84,11 @@
 .c-name { display: flex; align-items: center; gap: 2px; }
 .c-name .nm { overflow: hidden; text-overflow: ellipsis; }
 .c-name.default .nm { color: var(--text-2); }
+/* Fade cues are steps that change other cues, so they sit lighter in the list than the sounds themselves. */
+.cl-row.fade-row { height: calc(var(--row) * 0.78); font-size: 0.92em; }
+.cl-row.fade-row .nm { color: var(--text-2); }
+.cl-row.fade-row .c-type { opacity: .7; }
+.c-name .fade-of { color: var(--text-3, var(--text-2)); opacity: .8; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; font-size: .92em; }
 .c-target { color: var(--text-2); }
 .c-time { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 0.92em; }
 .cl-head .c-time { font-family: var(--font); }

@@ -1,6 +1,6 @@
 // App shell: top bar (also the title bar) with Edit / Show / Activity, sidebar, cue list with the inspector,
 // status bar, and the keyboard.
-import { cueById, cueLabel } from '../shared/types';
+import { cueById, cueLabel, upgradeShow } from '../shared/types';
 import * as player from './engine/player';
 import * as storeApi from './store';
 import * as triggersApi from './engine/triggers';
@@ -121,23 +121,11 @@ function activity(): HTMLElement {
 
 // ---- status bar --------------------------------------------------------------------------------------------
 function statusBar(): HTMLElement {
-  const pills = h('div.patch-pills');
-  const render = () => {
-    pills.replaceChildren(...store.show.patches.map((p) => {
-      const ok = ![...store.warnings.values()].some((w) => w.startsWith(`${p.name}:`));
-      const b = h('button.btn.pill', { type: 'button', title: `${p.deviceLabel || 'System default'} · ${p.outputs} outputs` }, h(`span.dot.${ok ? 'ok' : 'bad'}`), h('span', p.name)) as HTMLButtonElement;
-      b.addEventListener('click', () => openSettings('outputs'));
-      return b;
-    }));
-  };
-  on('show', render);
-  on('warnings', render);
-  render();
   const tcText = h('span.mono.tc', { title: 'Incoming timecode' });
   everyFrame(() => { tcText.hidden = !triggersApi.tc.text; tcText.textContent = `TC ${triggersApi.tc.text}${triggersApi.tc.running ? '' : ' (stopped)'}`; tcText.classList.toggle('stopped', !triggersApi.tc.running); });
   const saved = h('span');
   on('saved', () => (saved.textContent = store.dirty ? 'Not saved' : `Saved ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`));
-  return h('footer.statusbar', pills, h('span.spacer', { style: 'flex:1' }), tcText, saved, h('span', __APP_VERSION__));
+  return h('footer.statusbar', h('span.spacer', { style: 'flex:1' }), tcText, saved, h('span', __APP_VERSION__));
 }
 
 // ---- keyboard ----------------------------------------------------------------------------------------------
@@ -242,7 +230,6 @@ function keys(e: KeyboardEvent): void {
     case 'd': done(); focusInspector('duration'); return;
     case 'w': done(); focusInspector('postWait'); return;
     case 'c': done(); setSelected((c) => (c.continueMode = c.continueMode === 'none' ? 'continue' : c.continueMode === 'continue' ? 'follow' : 'none')); return;
-    case 'f': done(); setSelected((c) => (c.flagged = !c.flagged)); return;
     case '>': done(); edit((s) => { for (const l of s.lists) for (const f of flat(l, true)) if (f.cue.children) f.cue.collapsed = false; }, { undo: false }); return;
     case '<': done(); edit((s) => { for (const l of s.lists) for (const f of flat(l, true)) if (f.cue.children) f.cue.collapsed = true; }, { undo: false }); return;
   }
@@ -298,4 +285,4 @@ function start(): void {
 start();
 
 // Handle for scripted tests and the dev console.
-(window as unknown as { __ap: unknown }).__ap = { ...storeApi, ...player, ...triggersApi };
+(window as unknown as { __ap: unknown }).__ap = { ...storeApi, ...player, ...triggersApi, upgradeShow };

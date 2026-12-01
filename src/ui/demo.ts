@@ -28,8 +28,7 @@ export async function loadDemo(): Promise<void> {
   setCue(fade, { continueMode: 'continue', postWait: 2 });
   const rest = files.slice(walkIn.length);
   rest.forEach((f, i) => {
-    const id = audio(f, i === 0 ? { color: 'blue', fadeIn: 2, notes: 'Standby: house lights to half' } : i === 1 ? { color: 'orange', end: 60, fadeOut: 4 } : {});
-    if (i === 1) fadeOut(id, `Fade out ${title(f)}`, 4);
+    audio(f, i === 0 ? { color: 'blue', fadeIn: 2, notes: 'Standby: house lights to half' } : i === 1 ? { color: 'orange', end: 60, fadeOut: 4, notes: 'Fades out by itself at the end' } : {});
   });
   addCue('memo', [{ name: 'Interval' }]);
 

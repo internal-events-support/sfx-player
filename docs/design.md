@@ -61,7 +61,7 @@ Same shell as the other apps: a top bar that is also the title bar, a sidebar, t
 - Remote-control status.
 - Save state, and the version.
 
-**Activity tab:** Warnings (broken and flagged cues, missing devices, with "Go to cue"), then the log (cue starts, OSC and MIDI in and out), as in CasparCG's Activity tab.
+**Activity tab:** Warnings (broken cues, missing devices, with "Go to cue"), then the log (cue starts, OSC and MIDI in and out), as in CasparCG's Activity tab.
 
 **Settings dialog:** General, Files, Display, Keyboard, Audio outputs (the patch list and patch editor), Audition, Cue templates, Remote control (OSC and HTTP, passcodes), MIDI, and Updates.
 
@@ -125,7 +125,7 @@ Electron with Web Audio. Phase 1 runs the engine (`src/ui/engine/`) in the main 
 - HTTP API with a live event stream (port 8140), a phone remote served from the same port, and OSC over UDP and TCP (port 53000).
 - OSC accepts QLab's addresses for the common commands (`/go`, `/cue/{n}/start`, `/cue/{n}/level/0/0 -6`, `/panic`…), so equipment set up for QLab works too. It's a subset, not the whole of QLab's dictionary.
 - Only this PC can connect until "Allow other devices" is on; other devices can be asked for a passcode.
-- Companion module: [companion-module-neriftafu-audioplayer](https://github.com/internal-events-support/companion-module-neriftafu-audioplayer).
+- Companion module: [companion-module-neriftafu-sfxplayer](https://github.com/internal-events-support/companion-module-neriftafu-sfxplayer).
 - Details: [remote-control.md](remote-control.md).
 
 ## Phases

@@ -96,7 +96,6 @@ const TIPS: Record<string, string> = {
   Then: 'What happens next: nothing; auto-continue (the next cue starts after the post-wait); or auto-follow (the next cue starts when this one ends). Press C to cycle.',
   Colour: 'Colours the cue in the list, to help you find it. It doesn’t change what the cue does.',
   Armed: 'A disarmed cue doesn’t play, but its waits still run and it still continues into the next cue.',
-  Flagged: 'A reminder to come back to this cue. Flagged cues are listed in Activity. Press F to toggle.',
   Start: 'Where in the file playback starts. You can also drag the left handle on the waveform.',
   End: 'Where in the file playback ends. You can also drag the right handle on the waveform.',
   'Play count': 'How many times to play from start to end. Loop forever repeats until the cue is stopped.',
@@ -217,8 +216,7 @@ function basics(c: Cue): HTMLElement {
   // Look and state
   out.append(group('Cue',
     row('Colour', colours(c.color, (v) => setCue(c.id, { color: v }))),
-    row('Armed', toggle(c.armed, (v) => setCue(c.id, { armed: v }), { cls: 's-switch' }).el),
-    row('Flagged', toggle(c.flagged, (v) => setCue(c.id, { flagged: v }), { cls: 's-switch' }).el)));
+    row('Armed', toggle(c.armed, (v) => setCue(c.id, { armed: v }), { cls: 's-switch' }).el)));
 
   const notes = h('textarea.s-notes', { placeholder: 'Shown under the GO button while this cue is on standby', dataset: { field: 'notes' } }) as HTMLTextAreaElement;
   notes.value = c.notes;
@@ -239,8 +237,7 @@ function batchBasics(sel: Cue[]): HTMLElement {
       row('Post-wait', timeInput(first.postWait, (v) => setSelected((c) => (c.postWait = v)))),
       row('Then', cont.el),
       row('Colour', colours(first.color, (v) => setSelected((c) => (c.color = v)))),
-      row('Armed', toggle(sel.every((c) => c.armed), (v) => setSelected((c) => (c.armed = v)), { cls: 's-switch' }).el),
-      row('Flagged', toggle(sel.every((c) => c.flagged), (v) => setSelected((c) => (c.flagged = v)), { cls: 's-switch' }).el)));
+      row('Armed', toggle(sel.every((c) => c.armed), (v) => setSelected((c) => (c.armed = v)), { cls: 's-switch' }).el)));
 }
 
 function colours(value: string, onChange: (v: string) => void): HTMLElement {

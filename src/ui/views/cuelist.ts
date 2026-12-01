@@ -7,7 +7,8 @@ import { activeList, addCue, audioDuration, copySelected, cueOf, deleteSelected,
 export const TYPE_ICON: Record<CueType, string> = {
   audio: 'waveform', fade: 'fade', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc', timecode: 'clock',
 };
-const NEW_TYPES: CueType[] = ['audio', 'fade', 'group', 'start', 'stop', 'pause', 'load', 'reset', 'goto', 'devamp', 'wait', 'timecode', 'memo'];
+// No Wait cue: every cue's pre-wait and post-wait do that job.
+const NEW_TYPES: CueType[] = ['audio', 'fade', 'group', 'start', 'stop', 'pause', 'load', 'reset', 'goto', 'devamp', 'timecode', 'memo'];
 const isCart = (l: CueList = activeList()) => l.kind === 'cart';
 
 /** Ask for files and make an audio cue for each (into a cart button if one is given). */
@@ -315,6 +316,11 @@ function row(c: Cue, depth: number, isHead: boolean, it?: Item): HTMLElement {
       `${GROUP_LABEL[c.mode ?? 'timeline']} · ${n}`));
   }
   if (!c.name) nm.classList.add('default');
+  // A fade says what it fades, right by its name.
+  if (c.type === 'fade' && c.target) {
+    const t = cueOf(c.target);
+    if (t && c.name) nm.append(h('span.fade-of', `→ ${[t.number, displayName(t, store.show)].filter(Boolean).join(' ')}`));
+  }
   const d = durationOf(c);
   const pre = h('span.c-time.c-pre', c.preWait ? fmtTime(c.preWait) : '');
   const dur = h('span.c-time.c-dur', d === null ? '' : fmtTime(d));
@@ -332,6 +338,7 @@ function row(c: Cue, depth: number, isHead: boolean, it?: Item): HTMLElement {
   if (found.includes(c.id)) r.classList.add('found');
   if (!c.armed) r.classList.add('disarmed');
   if (c.type === 'memo') r.classList.add('memo');
+  if (c.type === 'fade') r.classList.add('fade-row');
   const warn = store.warnings.get(c.id);
   if (warn) { r.classList.add('broken'); r.title = warn; }
   rows.set(c.id, { row: r, bar, status, dur, pre, durText: dur.textContent ?? '', preText: pre.textContent ?? '' });
@@ -451,7 +458,6 @@ function rowMenu(c: Cue, e: MouseEvent): void {
     { label: `Use as default for new ${TYPE_LABEL[c.type].toLowerCase()} cues`, icon: 'star', disabled: !editing, onClick: () => setTemplate(c) },
     { label: 'Group', icon: 'layers', disabled: !editing || isCart(), onClick: groupSelected },
     { label: c.armed ? 'Disarm' : 'Arm', icon: c.armed ? 'disarm' : 'arm', disabled: !editing, onClick: () => setSelected((k) => (k.armed = !c.armed)) },
-    { label: c.flagged ? 'Unflag' : 'Flag', icon: 'flag', disabled: !editing, onClick: () => setCue(c.id, { flagged: !c.flagged }) },
     null,
     { label: 'Delete', icon: 'trash', destructive: true, disabled: !editing, onClick: deleteSelected },
   ]);

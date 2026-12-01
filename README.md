@@ -2,7 +2,7 @@
 
 A Windows app for playing sound at events and in theatre. It works like the audio side of QLab: a cue list with GO, groups and playlists, fades, loops, carts of buttons, and timecode. Audio comes from files on this PC and goes out of any sound card Windows can use, on up to 64 outputs.
 
-You can run it from the app, the keyboard, a browser, a phone on the same network, MIDI, [Companion](https://github.com/internal-events-support/companion-module-neriftafu-audioplayer), or [over HTTP and OSC](docs/remote-control.md). A lighting desk or Stream Deck that's set up for QLab can control it too.
+You can run it from the app, the keyboard, a browser, a phone on the same network, MIDI, [Companion](https://github.com/internal-events-support/companion-module-neriftafu-sfxplayer), or [over HTTP and OSC](docs/remote-control.md). A lighting desk or Stream Deck that's set up for QLab can control it too.
 
 ![The Edit view, with a cue list, a walk-in playlist, and the waveform of the selected cue](docs/images/app.png)
 
@@ -47,7 +47,6 @@ The first save makes a show folder and copies the audio into it, so the folder c
 | Start, Stop, Pause, Load, Reset | Do that to another cue |
 | Go to | Moves the playhead |
 | Devamp | Lets a looping cue carry on to its end, or to the next cue |
-| Wait | Waits, to time an auto-continue |
 | Timecode | Sends audio timecode |
 | Memo | A note in the list |
 
@@ -73,7 +72,7 @@ Settings → Remote control has the HTTP and OSC ports (8140 and 53000) and an o
 
 OSC uses QLab's addresses, such as `/go`, `/cue/5/start` and `/panic`, so most things set up for QLab work without changes. Everything is listed in [docs/remote-control.md](docs/remote-control.md).
 
-The [Companion module](https://github.com/internal-events-support/companion-module-neriftafu-audioplayer) has buttons for GO, the playhead and every cue, with feedback for what's playing and the time left.
+The [Companion module](https://github.com/internal-events-support/companion-module-neriftafu-sfxplayer) has buttons for GO, the playhead and every cue, with feedback for what's playing and the time left.
 
 ## Browsers, phones and tablets
 
@@ -110,7 +109,6 @@ The full list is in Settings → Keyboard.
 | N / Q / O | Edit the number / name / notes |
 | T / E / D / W | Edit the target / pre-wait / duration / post-wait |
 | C | Change how it continues |
-| F | Flag |
 | Ctrl+Shift+[ / ] | Edit / Show |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
 | Ctrl+S / Ctrl+O / Ctrl+N | Save / open / new show |

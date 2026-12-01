@@ -207,7 +207,7 @@ export async function command(path: string[], args: unknown[]): Promise<unknown>
     }
     case 'new': {
       const type = String(rest[0] ?? args[0] ?? '').toLowerCase() as CueType;
-      if (!(type in TYPE_LABEL)) throw new Error(`Can’t make a cue of type ${type || '(none)'}`);
+      if (!(type in TYPE_LABEL) || type === 'wait') throw new Error(type === 'wait' ? 'There are no Wait cues: use a pre-wait or post-wait instead' : `Can’t make a cue of type ${type || '(none)'}`);
       const made = addCue(type);
       return made[0]?.id ?? null;
     }

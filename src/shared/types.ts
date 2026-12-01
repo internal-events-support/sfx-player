@@ -366,5 +366,33 @@ export function upgradeShow(s: Show): Show {
   if (!s.settings.templates) s.settings.templates = {};
   if (!s.settings.midiControl) s.settings.midiControl = { map: {}, msc: { enabled: false, deviceId: 1 } };
   for (const l of s.lists) if (l.kind === 'cart') { l.rows ||= 4; l.cols ||= 4; }
+  removeWaitCues(s);
   return s;
+}
+
+/**
+ * Wait cues (from shows made before they were taken out) become a pre-wait on the cue after them, so the show
+ * runs the same: whatever started the Wait now starts that cue, which waits as long first. A Wait that didn't
+ * carry on to the next cue, or had nothing after it, did nothing and is dropped. Cues that targeted it target
+ * the next cue instead.
+ */
+function removeWaitCues(s: Show): void {
+  const moved = new Map<string, string | null>();
+  const fix = (cues: Cue[]) => {
+    for (let i = 0; i < cues.length; i++) {
+      const w = cues[i];
+      if (w.children) fix(w.children);
+      if (w.type !== 'wait') continue;
+      const next = cues[i + 1] ?? null;
+      if (next && w.continueMode !== 'none') {
+        next.preWait += w.preWait + (w.continueMode === 'follow' ? w.duration : w.postWait);
+      }
+      moved.set(w.id, next?.id ?? null);
+      cues.splice(i, 1);
+      i--;
+    }
+  };
+  for (const l of s.lists) fix(l.cues);
+  if (!moved.size) return;
+  for (const l of s.lists) for (const c of walk(l.cues)) if (c.target && moved.has(c.target)) c.target = moved.get(c.target) ?? '';
 }
