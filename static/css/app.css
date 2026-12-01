@@ -319,3 +319,9 @@ body[data-mode="show"] .cart-cell:not(.empty):active { filter: brightness(1.35);
 /* A selected row is just highlighted: the playhead marker only shows on a row that isn't selected. */
 .cl-row.playhead.selected { box-shadow: none; }
 .cl-row.playhead.selected .c-status::before { display: none; }
+
+/* Small windows. The top bar's pills go down to icons; File keeps room for its arrow. */
+@media (max-width: 1180px) { .topbar .btn.pill.menu-pill { width: auto; padding: 0 9px; gap: 3px; } }
+/* Pause all and Panic go down to icons, without their keys; the new-cue toolbar to icons. */
+@container (max-width: 640px) { .mast-actions .btn kbd { display: none; } }
+@container (max-width: 520px) { .cue-tools .tool > span:not(.ico) { display: none; } .cue-tools .tool { padding: 0 7px; } }

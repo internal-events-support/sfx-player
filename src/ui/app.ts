@@ -60,7 +60,7 @@ function topBar(): HTMLElement {
   });
   warn.hidden = true;
   // File, as in the CasparCG client: a menu rather than a row of unlabelled icons.
-  const file = h('button.btn.pill', { type: 'button', title: 'New, open and save shows' }, icon('folder'), h('span.pill-label', 'File'), icon('chevronDown')) as HTMLButtonElement;
+  const file = h('button.btn.pill.menu-pill', { type: 'button', title: 'File: new, open and save shows' }, icon('folder'), h('span.pill-label', 'File'), icon('chevronDown')) as HTMLButtonElement;
   file.addEventListener('click', () => menu(file, [
     { label: 'New show', icon: 'plus', shortcut: 'Ctrl N', onClick: () => void newShowFile() },
     { label: 'Open…', icon: 'folder', shortcut: 'Ctrl O', onClick: () => void openShow() },
