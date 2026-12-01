@@ -15,7 +15,7 @@ To have it open with a demo show each time, made from a folder of songs, put a `
 { "demo": "C:\\Users\\you\\Music\\Test Songs" }
 ```
 
-The demo show has a walk-in playlist, fades and single cues in a cue list, and a cart with every song. Audio in a `Sound effects` folder inside it goes on the cart first. Installed copies never load it.
+The demo show has a walk-in playlist, fades and single cues in a cue list, and a cart with every song. Files with "sound effect" in their name, and anything in a `Sound effects` folder inside it, go on the cart first instead. Installed copies never load it.
 
 ## Where things are
 

@@ -145,12 +145,15 @@ ipcMain.handle('ap:demoFiles', async () => {
     try { dir = String((JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'dev.json'), 'utf8')) as { demo?: string }).demo ?? ''); } catch { return { songs: [], effects: [] }; }
   }
   if (!dir) return { songs: [], effects: [] };
-  // Songs are the audio in the folder; sound effects are in a "Sound effects" folder inside it.
+  // Songs are the audio in the folder. Sound effects are files with "sound effect" in their name, or anything in
+  // a "Sound effects" folder inside it.
   const audio = new RegExp(`\\.(${AUDIO.join('|')})$`, 'i');
   const list = async (d: string) => {
     try { return (await fs.promises.readdir(d)).filter((f) => audio.test(f)).sort((a, b) => a.localeCompare(b)).map((f) => path.join(d, f)); } catch { return []; }
   };
-  return { songs: await list(dir), effects: await list(path.join(dir, 'Sound effects')) };
+  const all = await list(dir);
+  const isEffect = (f: string) => /sound ?effect/i.test(path.basename(f));
+  return { songs: all.filter((f) => !isEffect(f)), effects: [...all.filter(isEffect), ...(await list(path.join(dir, 'Sound effects')))] };
 });
 ipcMain.handle('ap:readFile', (_e, p: string) => fs.promises.readFile(p));
 ipcMain.handle('ap:exists', (_e, ps: string[]) => ps.map((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }));

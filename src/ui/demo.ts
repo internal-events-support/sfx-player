@@ -2,9 +2,9 @@
 // docs/development.md). Installed copies never do this.
 import { addCue, addList, groupSelected, select, setCue, setList, showLoaded, store } from './store';
 
-/** "Artist - Title.mp3" to "Title". */
+/** "Artist - Title.mp3" to "Title", and "Quack Sound Effect.mp3" to "Quack". */
 function title(file: string): string {
-  const name = file.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '');
+  const name = file.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '').replace(/\s*sound ?effect\s*/i, ' ').trim();
   return name.includes(' - ') ? name.slice(name.indexOf(' - ') + 3) : name;
 }
 
