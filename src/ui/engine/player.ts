@@ -783,7 +783,7 @@ function finish(r: Run): void {
   if (p) {
     p.children.delete(r);
     // A group's action ends when the last cue it started ends.
-    if (p.cue.type === 'group' && !p.starting && p.state === 'running' && ![...p.children].some((k) => k.state !== 'done')) complete(p);
+    if (!p.stopped && p.cue.type === 'group' && !p.starting && p.state === 'running' && ![...p.children].some((k) => k.state !== 'done')) complete(p);
     else settle(p);
   }
   changed();
@@ -792,6 +792,8 @@ function finish(r: Run): void {
 // ---- stop, pause, panic -----------------------------------------------------------------------------------
 function stopRun(r: Run, fade = 0): void {
   if (r.state === 'done') return;
+  // Already fading out to stop: another fade mustn't start it again (only stopping at once cuts it short).
+  if (r.stopped && fade > 0) return;
   r.stopped = true;
   for (const t of r.timers) t.cancel();
   r.pendingNext = false;
@@ -805,6 +807,8 @@ function stopRun(r: Run, fade = 0): void {
   }
   r.voice?.stop(0);
   r.actionDone = true;
+  // A group fading out stays until the last cue in it has faded.
+  if (fade > 0 && [...r.children].some((k) => k.state !== 'done')) { changed(); return; }
   finish(r);
 }
 

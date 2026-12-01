@@ -400,6 +400,9 @@ export class Voice {
   stop(fade = 0): void {
     if (this.state === 'done') return;
     if (fade > 0 && this.state === 'playing') {
+      // Already fading out to stop: let that fade finish rather than start another from silence.
+      const f = this.levelFade;
+      if (f?.stopping && this.out.ctx.currentTime < f.t0 + f.dur) return;
       this.fadeParam('main', null, fade, 's');
       this.markStopping();
       clearTimeout(this.stopTimer);
