@@ -3,13 +3,15 @@
 /** A level in dB; null is silent (-inf). */
 export type Db = number | null;
 
-export type CueType = 'audio' | 'fade' | 'group' | 'start' | 'stop' | 'pause' | 'load' | 'reset' | 'goto' | 'devamp' | 'wait' | 'memo';
+export type CueType = 'audio' | 'fade' | 'group' | 'start' | 'stop' | 'pause' | 'load' | 'reset' | 'goto' | 'devamp' | 'wait' | 'memo' | 'timecode';
 /** What starting a cue again while it plays does. */
 export type SecondTrigger = 'none' | 'panic' | 'stop' | 'restart' | 'devamp' | 'next' | 'previous';
 export interface MidiTrigger { kind: 'note' | 'cc' | 'pc'; /** 0 = any channel */ channel: number; num: number; /** null = any value */ value: number | null }
 export type ContinueMode = 'none' | 'continue' | 'follow';
 export type GroupMode = 'timeline' | 'startFirst' | 'enter' | 'playlist';
-export type CurveShape = 's' | 'linear' | 'power';
+export type CurveShape = 's' | 'linear' | 'power' | 'custom';
+/** A point on a drawn fade curve: how far through the fade (t) and how far through the change (v), both 0 to 1. */
+export interface CurvePoint { t: number; v: number }
 
 /** A cue's mixer: main, one level per input (file channel), one per cue output, and crosspoints keyed "in,out" (absent = -inf). */
 export interface Levels {
@@ -26,6 +28,10 @@ export interface Fade {
   stopWhenDone: boolean;
   relative: boolean;
   shape: CurveShape;
+  /** The drawn curve, for shape 'custom' (points between the fixed ends at 0,0 and 1,1). */
+  custom?: CurvePoint[];
+  /** Fade the target's playback rate (and pitch) to this, or leave it alone. */
+  rate?: number | null;
 }
 
 export interface Playlist {
@@ -88,6 +94,8 @@ export interface Cue {
   devamp?: { mode: 'slice' | 'cue'; startNext: boolean; stopTarget: boolean };
   // load
   loadTime?: number;
+  /** Timecode cue: sends LTC from this frame, at this rate, on one cue output of its patch. */
+  ltc?: { start: string; fps: number; output: number; level: number };
   // group
   mode?: GroupMode;
   children?: Cue[];
@@ -104,7 +112,7 @@ export interface CueList {
   rows?: number;
   cols?: number;
   /** Follow incoming MIDI timecode: cues with a timecode trigger start when it reaches them. */
-  timecode?: { enabled: boolean; fps: number; onStop: 'continue' | 'pause' | 'stop' };
+  timecode?: { enabled: boolean; fps: number; onStop: 'continue' | 'pause' | 'stop'; source?: 'mtc' | 'ltc'; ltcDevice?: string; ltcChannel?: number };
 }
 
 /** What a MIDI message can do to the whole show. */
@@ -142,6 +150,8 @@ export interface Settings {
   backups: boolean;
   /** Patch auditioned cues play through ('' = no sound). */
   audition: string;
+  /** Files longer than this many minutes play from disk instead of being loaded into memory (0 = never). */
+  streamMinutes: number;
   /** Defaults for new cues of each type. */
   templates: Partial<Record<CueType, Partial<Cue>>>;
   midiControl: MidiControl;
@@ -171,7 +181,7 @@ export const COLORS: { value: string; label: string; css: string }[] = [
 ];
 
 export const TYPE_LABEL: Record<CueType, string> = {
-  audio: 'Audio', fade: 'Fade', group: 'Group', start: 'Start', stop: 'Stop', pause: 'Pause', load: 'Load', reset: 'Reset', goto: 'Go to', devamp: 'Devamp', wait: 'Wait', memo: 'Memo',
+  audio: 'Audio', fade: 'Fade', group: 'Group', start: 'Start', stop: 'Stop', pause: 'Pause', load: 'Load', reset: 'Reset', goto: 'Go to', devamp: 'Devamp', wait: 'Wait', memo: 'Memo', timecode: 'Timecode',
 };
 /** Cue types that act on another cue. */
 export const TARGETED: CueType[] = ['fade', 'start', 'stop', 'pause', 'load', 'reset', 'goto', 'devamp'];
@@ -179,7 +189,7 @@ export const TARGETED: CueType[] = ['fade', 'start', 'stop', 'pause', 'load', 'r
 export const uid = (): string => crypto.randomUUID();
 
 export function defaultSettings(): Settings {
-  return { minGoTime: 0, panicTime: 1, lockPlayhead: true, autoNumber: 1, rowSize: 'medium', maxDb: 12, minDb: -60, defaultFade: 5, autosave: true, backups: true, audition: '', templates: {}, midiControl: { map: {}, msc: { enabled: false, deviceId: 1 } } };
+  return { minGoTime: 0, panicTime: 1, lockPlayhead: true, autoNumber: 1, rowSize: 'medium', maxDb: 12, minDb: -60, defaultFade: 5, autosave: true, backups: true, audition: '', streamMinutes: 10, templates: {}, midiControl: { map: {}, msc: { enabled: false, deviceId: 1 } } };
 }
 
 export function defaultPatch(name = 'Main', device = '', deviceLabel = 'System default', outputs = 2): Patch {
@@ -211,6 +221,7 @@ export function newCue(type: CueType, s: Settings): Cue {
   if (type === 'wait') c.duration = 5;
   if (type === 'devamp') c.devamp = { mode: 'slice', startNext: false, stopTarget: false };
   if (type === 'load') c.loadTime = 0;
+  if (type === 'timecode') c.ltc = { start: '01:00:00:00', fps: 25, output: 1, level: -12 };
   // The show's defaults for this type (Use as default for new cues).
   const t = s.templates?.[type];
   if (t) Object.assign(c, JSON.parse(JSON.stringify(t)));
@@ -314,6 +325,7 @@ export function displayName(c: Cue, show?: Show): string {
     case 'audio': return c.file ? c.file.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '') : 'Audio';
     case 'fade': return t ? `${c.fade?.stopWhenDone ? 'Fade and stop' : 'Fade'} ${tn}` : 'Fade';
     case 'wait': return `Wait ${fmtTime(c.duration)}`;
+    case 'timecode': return `Timecode from ${c.ltc?.start ?? ''}`;
     case 'group': return 'Group';
     case 'memo': return 'Memo';
     default: return t ? `${TYPE_LABEL[c.type]} ${tn}` : TYPE_LABEL[c.type];

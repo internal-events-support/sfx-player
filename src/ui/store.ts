@@ -238,7 +238,7 @@ export function addCue(type: CueType, init: Partial<Cue>[] = [{}]): Cue[] {
     let { arr, index, after } = insertPoint();
     for (const extra of inits) {
       const c = Object.assign(newCue(type, s.settings), extra);
-      if (type === 'audio' && !c.patch) c.patch = s.patches[0]?.id ?? '';
+      if ((type === 'audio' || type === 'timecode') && !c.patch) c.patch = s.patches[0]?.id ?? '';
       if (type === 'fade' && c.target) initFade(c);
       c.number = autoNumber(activeList(), after);
       if (list.kind === 'cart') {
@@ -462,7 +462,7 @@ export function check(): void {
         const t = c.target ? cueById(s, c.target) : null;
         if (!t) w.set(c.id, 'No target cue');
         else if (c.type === 'fade' && t.type !== 'audio' && t.type !== 'group') w.set(c.id, 'A fade can only target an audio or group cue');
-        else if (c.type === 'fade' && !c.fade?.stopWhenDone && !Object.values(c.fade?.active ?? {}).some(Boolean)) w.set(c.id, 'Nothing set to fade');
+        else if (c.type === 'fade' && !c.fade?.stopWhenDone && !Object.values(c.fade?.active ?? {}).some(Boolean) && (c.fade?.rate === undefined || c.fade?.rate === null)) w.set(c.id, 'Nothing set to fade');
       }
       if (c.type === 'group' && c.mode === 'playlist' && c.playlist?.crossfade) {
         const short = (c.children ?? []).find((k) => k.type === 'audio' && audioDuration(k) > 0 && audioDuration(k) < c.playlist!.crossfadeTime);

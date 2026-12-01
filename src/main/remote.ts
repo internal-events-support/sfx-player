@@ -274,5 +274,12 @@ export function oscToCommand(address: string, args: OscArg[]): { path: string[];
     return { path: [lower === 'cue' ? 'cue' : 'cueid', seg[1], ...seg.slice(2)], args };
   }
   if (lower === 'cuelist' || lower === 'list') return seg[1] ? { path: ['list', seg[1]], args: [] } : null;
+  if (lower === 'cuelists' || lower === 'selectedcues' || lower === 'runningcues' || lower === 'runningorpausedcues') return { path: [lower], args: [] };
+  if (lower === 'showmode') return { path: ['showmode', seg[1] ?? (args.length ? String(args[0] === 'toggle' ? 'toggle' : args[0] ? 1 : 0) : '')], args: [] };
+  if (lower === 'toggleeditshowmode') return { path: ['showmode', 'toggle'], args: [] };
+  if (lower === 'new') return { path: ['new', seg[1] ?? String(args[0] ?? '')], args: [] };
+  if (lower === 'pauseall' || lower === 'resumeall' || lower === 'stopall' || lower === 'panicall' || lower === 'resetall') return { path: [lower.replace('all', '')], args };
+  // Workspace settings QLab has and this app doesn't: accepted, so senders don't see errors.
+  if (lower === 'livefadepreview' || lower === 'overrides' || lower === 'fullscreen') return { path: ['state'], args: [] };
   return null;
 }

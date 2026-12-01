@@ -50,6 +50,8 @@ function playbackPane(): HTMLElement {
     section('New cues', '',
       row('Number new cues, counting up by', num(s.autoNumber, (v) => setS((x) => (x.autoNumber = Math.max(0, v)))), h('span.s-dim', '0 to leave them unnumbered')),
       row('New fade cues last', secs(s.defaultFade, (v) => setS((x) => (x.defaultFade = v))))),
+    section('Long files', 'Files longer than this play from disk instead of being loaded into memory, so long recordings don’t use gigabytes of memory. Their start can be a few milliseconds less exact.',
+      row('Play from disk when longer than', num(s.streamMinutes ?? 10, (v) => setS((x) => (x.streamMinutes = Math.max(0, v))), 'minutes'), h('span.s-dim', '0 to load everything into memory'))),
     templatesSection());
 }
 

@@ -1,5 +1,5 @@
 // Main process: the window (the top bar is its title bar), show folders on disk, and closing with unsaved changes.
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { defaultRemote, Remote, type RemotePrefs } from './remote';
@@ -235,6 +235,31 @@ ipcMain.on('ap:closeNow', () => { closing = true; win?.close(); });
 ipcMain.handle('ap:confirm', async (_e, message: string, detail: string, buttons: string[]) => (await dialog.showMessageBox(win!, { type: 'question', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1 })).response);
 
 // ---------------------------------------------------------------------------------------------------------
+// Long audio files play from disk through this protocol (with byte ranges, so they can seek and loop).
+protocol.registerSchemesAsPrivileged([{ scheme: 'apmedia', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }]);
+const MEDIA_TYPES: Record<string, string> = { '.wav': 'audio/wav', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.webm': 'audio/webm', '.caf': 'audio/x-caf' };
+async function serveMedia(req: Request): Promise<Response> {
+  const file = decodeURIComponent(new URL(req.url).pathname.replace(/^\//, ''));
+  let size: number;
+  try { size = (await fs.promises.stat(file)).size; } catch { return new Response('Not found', { status: 404 }); }
+  const type = MEDIA_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+  const head = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*' };
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') ?? '');
+  const start = m && m[1] ? Number(m[1]) : 0;
+  const end = m && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (start >= size) return new Response(null, { status: 416, headers: { ...head, 'Content-Range': `bytes */${size}` } });
+  const stream = fs.createReadStream(file, { start, end });
+  const body = new ReadableStream({
+    start(ctl) {
+      stream.on('data', (chunk) => ctl.enqueue(new Uint8Array(chunk as Buffer)));
+      stream.on('end', () => ctl.close());
+      stream.on('error', (e) => ctl.error(e));
+    },
+    cancel() { stream.destroy(); },
+  });
+  return new Response(body, { status: m ? 206 : 200, headers: { ...head, 'Content-Length': String(end - start + 1), ...(m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) } });
+}
+
 Menu.setApplicationMenu(null);
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -243,6 +268,7 @@ else {
     // Output device names and choosing an output need the media permission.
     session.defaultSession.setPermissionCheckHandler((_wc, perm) => ['media', 'speaker-selection', 'midi', 'midiSysex'].includes(perm));
     session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'speaker-selection', 'midi', 'midiSysex'].includes(perm)));
+    protocol.handle('apmedia', serveMedia);
     loadPrefs();
     updater = new Updater({
       automatic: () => prefs.autoUpdate,

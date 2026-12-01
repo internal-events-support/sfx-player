@@ -162,7 +162,7 @@ let lastTc = -1;
 /** Cues started by timecode, per list (for what happens when it stops). */
 const byTc = new Map<string, Set<string>>();
 
-function setTimecode(h: number, m: number, s: number, f: number, fps: number, jump: boolean): void {
+export function setTimecode(h: number, m: number, s: number, f: number, fps: number, jump: boolean): void {
   const rate = fps === 29.97 ? 30 : fps;
   const secs = h * 3600 + m * 60 + s + f / rate;
   tc.fps = fps;
@@ -287,4 +287,68 @@ if (WEB) {
     midiError = m.midiProblem;
     Object.assign(tc, m.tc);
   });
+}
+
+// ---- LTC: timecode as audio, from an input ---------------------------------------------------------------------
+let ltcReader: { key: string; ctx: AudioContext; stream: MediaStream } | null = null;
+let ltcError = '';
+export const ltcProblem = (): string => ltcError;
+
+/** Listen for LTC on the input and channel the first list following LTC asks for (or stop, if none does). */
+export async function syncLtc(): Promise<void> {
+  if (WEB) return;
+  const l = store.show.lists.find((x) => x.timecode?.enabled && x.timecode.source === 'ltc');
+  const key = l ? `${l.timecode!.ltcDevice ?? ''}|${l.timecode!.ltcChannel ?? 1}` : '';
+  if (ltcReader?.key === key) return;
+  if (ltcReader) {
+    ltcReader.stream.getTracks().forEach((t) => t.stop());
+    void ltcReader.ctx.close().catch(() => undefined);
+    ltcReader = null;
+  }
+  ltcError = '';
+  if (!l) return;
+  const tc0 = l.timecode!;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: tc0.ltcDevice ? { exact: tc0.ltcDevice } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 32 } },
+    });
+    // No output device: this context only listens.
+    const ctx = new AudioContext({ latencyHint: 'interactive', sinkId: { type: 'none' } } as unknown as AudioContextOptions);
+    await ctx.audioWorklet.addModule('worklets/ltc-in.js');
+    const src = ctx.createMediaStreamSource(stream);
+    const n = src.channelCount || 1;
+    const split = ctx.createChannelSplitter(Math.max(1, n));
+    const node = new AudioWorkletNode(ctx, 'ltc-in', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+    src.connect(split);
+    split.connect(node, Math.min(n - 1, Math.max(0, (tc0.ltcChannel ?? 1) - 1)));
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    node.connect(mute).connect(ctx.destination);
+    node.port.onmessage = (e) => {
+      const d = e.data as { h: number; m: number; s: number; f: number; fps: number };
+      setTimecode(d.h, d.m, d.s, d.f, d.fps, false);
+    };
+    ltcReader = { key, ctx, stream };
+    log('Listening for LTC timecode');
+  } catch (e) {
+    ltcError = `Can’t listen for LTC: ${String(e)}`;
+    log(ltcError, true);
+  }
+}
+if (!WEB) {
+  // The lists' timecode settings decide what to listen to.
+  let last = '';
+  setInterval(() => {
+    const k = JSON.stringify(store.show.lists.map((l) => l.timecode ?? null));
+    if (k !== last) { last = k; void syncLtc(); }
+  }, 500);
+}
+
+/** Audio inputs on this PC, for choosing where LTC comes in. */
+export async function audioInputs(): Promise<{ id: string; label: string }[]> {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications').map((d) => ({ id: d.deviceId === 'default' ? '' : d.deviceId, label: d.deviceId === 'default' ? 'System default input' : d.label || 'Audio input' }));
+  } catch {
+    return [];
+  }
 }

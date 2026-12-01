@@ -5,9 +5,9 @@ import { h, icon, menu } from '../kit';
 import { activeList, addCue, audioDuration, copySelected, cueOf, deleteSelected, edit, emit, flat, groupSelected, mediaOf, moveCues, moveToCell, numberFree, on, search, select, selected, setCue, setSelected, setTemplate, store } from '../store';
 
 export const TYPE_ICON: Record<CueType, string> = {
-  audio: 'waveform', fade: 'fade', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc',
+  audio: 'waveform', fade: 'fade', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc', timecode: 'clock',
 };
-const NEW_TYPES: CueType[] = ['audio', 'fade', 'group', 'start', 'stop', 'pause', 'load', 'reset', 'goto', 'devamp', 'wait', 'memo'];
+const NEW_TYPES: CueType[] = ['audio', 'fade', 'group', 'start', 'stop', 'pause', 'load', 'reset', 'goto', 'devamp', 'wait', 'timecode', 'memo'];
 const isCart = (l: CueList = activeList()) => l.kind === 'cart';
 
 /** Ask for files and make an audio cue for each (into a cart button if one is given). */
@@ -247,6 +247,7 @@ function targetText(c: Cue): string {
 function durationOf(c: Cue): number | null {
   if (c.type === 'audio') return mediaOf(c) ? audioDuration(c) : null;
   if (c.type === 'fade' || c.type === 'wait') return c.duration;
+  if (c.type === 'timecode') return c.duration > 0 ? c.duration : Infinity;
   return null;
 }
 

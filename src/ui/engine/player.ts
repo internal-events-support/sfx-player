@@ -2,7 +2,8 @@
 // fades, transport cues, pause/resume, stop and panic.
 import { cueById, cueLabel, locate, walk, type Cue, type CueList, type Patch } from '../../shared/types';
 import { absPath, audioDuration, emit, log, setDeviceCheck, setMediaLoader, store, type MediaInfo } from '../store';
-import { decode, isDecoded, PatchOut, peaks, Voice } from './audio';
+import { decode, forget, isDecoded, PatchOut, peaks, Voice } from './audio';
+import type { Streamed } from './voice';
 import { onMirror, send, WEB } from '../web';
 
 // ---- output patches ---------------------------------------------------------------------------------------
@@ -67,8 +68,12 @@ if (!WEB) setMediaLoader(async (c: Cue): Promise<MediaInfo | null> => {
   const o = p ? patchOut(p) : null;
   if (!o || !c.file) return null;
   try {
-    const buf = await decode(absPath(c.file), o.ctx);
-    return { channels: buf.numberOfChannels, duration: buf.duration, sampleRate: buf.sampleRate, peaks: peaks(buf) };
+    const path = absPath(c.file);
+    const buf = await decode(path, o.ctx);
+    const info = { channels: buf.numberOfChannels, duration: buf.duration, sampleRate: buf.sampleRate, peaks: peaks(buf) };
+    // Long files are played from disk: once the waveform is drawn, the decoded audio isn't kept.
+    if (streams(info.duration)) forget(path);
+    return info;
   } catch (e) {
     log(`${cueLabel(c, store.show)}: couldn't read ${c.file} (${String(e)})`, true);
     return null;
@@ -143,6 +148,8 @@ export interface Run {
   pre: number;
   /** Other cues this one ducked, and their main levels before. */
   ducked?: { run: Run; main: number | null }[];
+  /** A Timecode cue's generator. */
+  ltc?: { node: AudioWorkletNode; gain: GainNode };
 }
 
 export const runs = new Map<string, Run>();
@@ -262,6 +269,7 @@ export function cueLength(c: Cue): number {
   switch (c.type) {
     case 'audio': return audioDuration(c);
     case 'fade': case 'wait': return c.duration;
+    case 'timecode': return c.duration > 0 ? c.duration : Infinity;
     case 'group': {
       const kids = c.children ?? [];
       if (!kids.length) return 0;
@@ -469,6 +477,7 @@ function action(r: Run, opts: StartOpts, offset: number): void {
         r.timers.push(new Timer((c.duration - offset) * 1000, () => complete(r)));
         return;
       case 'devamp': return runDevamp(r, target);
+      case 'timecode': return runTimecode(r, offset);
       case 'start': if (target) start(target, sub); break;
       case 'stop': if (target) stop(target); break;
       case 'pause': if (target) pauseCue(target); break;
@@ -481,6 +490,42 @@ function action(r: Run, opts: StartOpts, offset: number): void {
     log(`${cueLabel(c, store.show)}: ${String(e)}`, true);
   }
   complete(r);
+}
+
+/** Frames since midnight from "HH:MM:SS:FF". */
+function tcFrames(text: string, fps: number): number {
+  const p = text.split(/[:;.]/).map(Number);
+  const base = Math.round(fps);
+  const [h, m, s, f] = [p[0] || 0, p[1] || 0, p[2] || 0, p[3] || 0];
+  let n = ((h * 60 + m) * 60 + s) * base + f;
+  if (fps === 29.97) { const mins = h * 60 + m; n -= 2 * (mins - Math.floor(mins / 10)); }
+  return n;
+}
+
+const ltcLoaded = new WeakSet<BaseAudioContext>();
+/** A Timecode cue: LTC from its start frame on one output of its patch, until its duration or until stopped. */
+function runTimecode(r: Run, offset: number): void {
+  const c = r.cue;
+  const t = c.ltc;
+  const p = store.show.patches.find((x) => x.id === c.patch);
+  const o = p ? patchOut(p) : null;
+  if (!t || !o) { log(`${cueLabel(c, store.show)}: no output patch`, true); return complete(r); }
+  r.duration = c.duration > 0 ? c.duration : Infinity;
+  const ctx = o.ctx;
+  const ready = ltcLoaded.has(ctx) ? Promise.resolve() : ctx.audioWorklet.addModule('worklets/ltc-out.js').then(() => { ltcLoaded.add(ctx); });
+  void ready.then(() => {
+    if (r.state === 'done') return;
+    const node = new AudioWorkletNode(ctx, 'ltc-out', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    const gain = ctx.createGain();
+    gain.gain.value = r.audition && !settings().audition ? 0 : Math.pow(10, (t.level ?? -12) / 20);
+    const bus = o.bus[Math.max(0, (t.output || 1) - 1)];
+    node.connect(gain).connect(bus ?? o.bus[0]);
+    node.port.postMessage({ start: tcFrames(t.start, t.fps) + Math.round(offset * t.fps), fps: t.fps, drop: t.fps === 29.97 });
+    r.ltc = { node, gain };
+    if (r.paused) node.port.postMessage('pause');
+    if (Number.isFinite(r.duration)) r.timers.push(new Timer((r.duration - offset) * 1000, () => complete(r)));
+    changed();
+  }, (e) => { log(`${cueLabel(c, store.show)}: timecode couldn’t start (${String(e)})`, true); complete(r); });
 }
 
 function runDevamp(r: Run, target: Cue | null): void {
@@ -503,6 +548,31 @@ function runDevamp(r: Run, target: Cue | null): void {
   }));
 }
 
+/** Whether a file this long plays from disk rather than from memory. */
+function streams(duration: number): boolean {
+  const m = settings().streamMinutes ?? 10;
+  return m > 0 && duration > m * 60;
+}
+
+/** The URL the window's audio elements use for a file on disk (served by the main process). */
+function mediaUrl(path: string): string {
+  return 'apmedia://file/' + encodeURIComponent(path.replace(/\\/g, '/'));
+}
+
+/** Open a long file for streaming, once it's ready to play. */
+function openStream(path: string, channels: number, duration: number): Promise<Streamed> {
+  return new Promise((ok, fail) => {
+    const media = new Audio();
+    media.crossOrigin = 'anonymous';
+    media.preload = 'auto';
+    const done = () => { media.removeEventListener('canplay', done); ok({ media, channels, duration }); };
+    media.addEventListener('canplay', done);
+    media.addEventListener('error', () => fail(new Error(media.error?.message || 'the file couldn’t be opened')), { once: true });
+    media.src = mediaUrl(path);
+    media.load();
+  });
+}
+
 function playAudio(r: Run, opts: StartOpts, offset = 0): void {
   const c = r.cue;
   // Auditioning plays through the audition patch, or silently if there isn't one.
@@ -512,11 +582,14 @@ function playAudio(r: Run, opts: StartOpts, offset = 0): void {
   const o = p ? patchOut(p) : null;
   if (!o || !c.file) { log(`${cueLabel(c, store.show)}: not played (${!o ? 'no output patch' : 'no file'})`, true); return complete(r); }
   const path = absPath(c.file);
-  const late = !isDecoded(path, o.ctx);
-  decode(path, o.ctx).then((buf) => {
+  const info = store.media.get(path);
+  const stream = !!info && streams(info.duration);
+  const late = !stream && !isDecoded(path, o.ctx);
+  const source: Promise<AudioBuffer | Streamed> = stream ? openStream(path, info!.channels, info!.duration) : decode(path, o.ctx);
+  source.then((src) => {
     if (r.state === 'done') return;
     if (late) log(`${cueLabel(c, store.show)} started late: its file wasn't loaded yet`);
-    const v = new Voice(c, buf, o, settings, { mute });
+    const v = new Voice(c, src, o, settings, { mute });
     r.voice = v;
     r.duration = v.duration;
     v.onEnd = () => complete(r);
@@ -576,8 +649,9 @@ function runFade(r: Run, target: Cue | null, offset = 0): void {
         to = cur === null || to === null ? (to === null ? null : cur) : Math.min(settings().maxDb, cur + to);
         if (to !== null && to <= settings().minDb) to = null;
       }
-      v.fadeParam(key, to, dur, f.shape);
+      v.fadeParam(key, to, dur, f.shape, f.custom);
     }
+    if (f.rate !== undefined && f.rate !== null) v.fadeRate(f.rate, dur, f.shape === 'linear' ? 'linear' : 's');
   }
   r.timers.push(new Timer(dur * 1000, () => {
     if (f.stopWhenDone) for (const t of targets) stopRun(t);
@@ -699,6 +773,7 @@ function settle(r: Run): void {
 function finish(r: Run): void {
   if (r.state === 'done') return;
   r.state = 'done';
+  if (r.ltc) { try { r.ltc.node.disconnect(); r.ltc.gain.disconnect(); } catch { /* gone */ } r.ltc = undefined; }
   if (r.ducked) unduck(r);
   for (const t of r.timers) t.cancel();
   if (runs.get(r.cue.id) === r) runs.delete(r.cue.id);
@@ -746,6 +821,7 @@ function pauseRun(r: Run): void {
   r.pauseStart = now();
   for (const t of r.timers) t.pause();
   r.voice?.pause();
+  r.ltc?.node.port.postMessage('pause');
   for (const k of r.children) pauseRun(k);
   changed();
 }
@@ -755,6 +831,7 @@ function resumeRun(r: Run): void {
   r.pausedFor += now() - r.pauseStart;
   for (const t of r.timers) t.resume();
   r.voice?.resume();
+  r.ltc?.node.port.postMessage('resume');
   for (const k of r.children) resumeRun(k);
   changed();
 }
@@ -844,6 +921,11 @@ export function liveLevel(c: Cue, key: string, v: number | null): void {
   }
   const r = runs.get(c.id);
   r?.voice?.setLevel(key, v);
+}
+/** Change a playing cue's rate (and pitch) at once. */
+export function liveRate(c: Cue, rate: number): void {
+  if (WEB) return send(['cueid', c.id, 'rate', 'live'], [rate]);
+  runs.get(c.id)?.voice?.setRate(rate);
 }
 export function liveTrim(c: Cue): void {
   if (WEB) return; // the app applies trims when the edit arrives

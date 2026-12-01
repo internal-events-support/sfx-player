@@ -19,7 +19,7 @@ export function sidebar(): HTMLElement {
         menu({ x: e.clientX, y: e.clientY }, [
           { label: 'Rename…', icon: 'pencil', onClick: () => rename(l.id) },
           ...(l.kind === 'cart' ? [{ label: 'Grid size…', icon: 'grid', disabled: store.mode !== 'edit', onClick: () => void gridSize(l.id) }] : []),
-          ...(l.kind !== 'cart' ? [{ label: l.timecode?.enabled ? 'Timecode… (on)' : 'Timecode…', icon: 'clock', disabled: store.mode !== 'edit', onClick: () => timecodeSheet(l.id) }] : []),
+          ...(l.kind !== 'cart' ? [{ label: l.timecode?.enabled ? 'Timecode… (on)' : 'Timecode…', icon: 'clock', disabled: store.mode !== 'edit', onClick: () => void timecodeSheet(l.id) }] : []),
           { label: 'Delete list', icon: 'trash', destructive: true, disabled: store.show.lists.length < 2 || store.mode !== 'edit', onClick: () => deleteList(l.id) },
         ]);
       });

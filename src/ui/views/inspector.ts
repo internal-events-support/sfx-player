@@ -1,7 +1,7 @@
 // Inspector: tabs for the selected cue(s).
 import { walk as walkCues, COLORS, cueById, cueLabel, defaultLevels, displayName, emptyLevels, fmtTime, parseTime, TARGETED, TYPE_LABEL, type ContinueMode, type Cue, type CurveShape, type Db, type GroupMode, type Levels, type MidiTrigger, type SecondTrigger } from '../../shared/types';
 import { captureMidi, describeMidi, keyCombo, listFollowsTimecode, midiInputs, midiProblem, parseTc, RESERVED_KEYS } from '../engine/triggers';
-import { fadeCurve } from '../engine/audio';
+import { customProgress } from '../engine/audio';
 import { actionElapsed, liveLevel, liveTrim, preview, runs, stop } from '../engine/player';
 import { button, h, icon, popup, segmented, toggle, typingIn } from '../kit';
 import { absPath, activeList, audioDuration, cueOf, findByNumber, initFade, loadMedia, mediaOf, numberFree, on, selected, setCue, setSelected, store } from '../store';
@@ -50,6 +50,7 @@ function render(force: boolean): void {
   if (c?.type === 'fade') list.push({ id: 'fade', label: 'Levels', build: () => fadeTab(c) }, { id: 'curve', label: 'Curve', build: () => curveTab(c) });
   if (c?.type === 'group') list.push({ id: 'mode', label: 'Mode', build: () => groupTab(c) });
   if (c?.type === 'devamp') list.push({ id: 'devamp', label: 'Devamp', build: () => devampTab(c) });
+  if (c?.type === 'timecode') list.push({ id: 'ltc', label: 'Timecode', build: () => timecodeTab(c) });
   if (c) list.push({ id: 'triggers', label: 'Triggers', build: () => triggersTab(c) });
   if (!list.some((t) => t.id === tab)) tab = 'basics';
   const TAB_TIPS: Record<string, string> = {
@@ -61,6 +62,7 @@ function render(force: boolean): void {
     curve: 'The shape of the fade',
     mode: 'How the cues in this group play',
     devamp: 'How this cue lets a looping cue carry on',
+    ltc: 'The timecode this cue sends, and where',
     triggers: 'Hotkey and MIDI triggers, what happens when it starts, and when it’s started again',
   };
   const seg = segmented(list.map((t) => ({ value: t.id, label: t.label, title: TAB_TIPS[t.id] })), tab, (v) => { tab = v; render(true); }, 'sm');
@@ -76,7 +78,7 @@ function render(force: boolean): void {
 }
 
 function typeIcon(c: Cue): string {
-  return ({ audio: 'waveform', fade: 'fade', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc' } as const)[c.type];
+  return ({ audio: 'waveform', fade: 'fade', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc', timecode: 'clock' } as const)[c.type];
 }
 
 // ---- small builders ---------------------------------------------------------------------------------------
@@ -102,6 +104,7 @@ const TIPS: Record<string, string> = {
   Main: 'A fixed correction to the whole cue, after its levels. Fades don’t change it.',
   'Stop the target when done': 'Stops the target cue when this fade ends, so the fade becomes a fade-out.',
   'Levels are': 'Absolute fades to the levels set here. Relative adds or takes away this many dB from wherever the levels are.',
+  'Fade rate to': 'Also change the target’s playback speed (and pitch) to this over the fade: 0.5 is half speed, 2 is double.',
   Shape: 'How the level moves over the fade’s duration.',
   Shuffle: 'Plays the cues in a random order each time the playlist starts.',
   Loop: 'Starts again from the first cue after the last one, until the playlist is stopped.',
@@ -127,6 +130,10 @@ const TIPS: Record<string, string> = {
   'Start the next cue as it leaves': 'Start the cue after this one at the exact moment the target leaves its loop.',
   '…and stop the target there': 'Stop the target as it leaves the loop, so the next cue takes over cleanly.',
   'Load to': 'The target starts this far in the next time it is started.',
+  'Start at': 'The first frame of timecode it sends.',
+  'Frame rate': 'Must match what the receiving equipment expects.',
+  'Cue output': 'Which output of the patch carries the timecode. Route it to a spare output, not the PA.',
+  Level: 'How loud the timecode signal is. Around -12 dB is line level for most equipment.',
 };
 const row = (label: string, ...ctrl: (HTMLElement | string)[]) => h('div.s-row', { title: TIPS[label] ?? (label.startsWith('Output ') ? 'A fixed correction to this output, after the cue’s levels. Fades don’t change it.' : undefined) }, h('span.s-label', label), h('div.s-ctrl', ...ctrl));
 const group = (title: string, ...rows: HTMLElement[]) => h('section.s-section', title ? h('div.s-head', h('h2', title)) : null, h('div.s-group', ...rows));
@@ -195,7 +202,7 @@ function basics(c: Cue): HTMLElement {
 
   // Timing
   const dur = c.type === 'audio' ? audioDuration(c) : c.duration;
-  const durField = c.type === 'fade' || c.type === 'wait'
+  const durField = c.type === 'fade' || c.type === 'wait' || c.type === 'timecode'
     ? timeInput(c.duration, (v) => setCue(c.id, { duration: v }), { field: 'duration' })
     : h('span.s-dim.mono', c.type === 'audio' && mediaOf(c) ? fmtTime(dur) : '–');
   const cont = popup([{ value: 'none', label: 'Do not continue' }, { value: 'continue', label: 'Auto-continue' }, { value: 'follow', label: 'Auto-follow' }], c.continueMode, (v) => setCue(c.id, { continueMode: v as ContinueMode }), { cls: 'inline' });
@@ -577,7 +584,7 @@ function triggersTab(c: Cue): HTMLElement {
     row('MIDI', h('span.s-dim', describeMidi(midi) || (midiInputs.length ? `${midiInputs.length} input${midiInputs.length === 1 ? '' : 's'} connected` : midiProblem() || 'No MIDI inputs')), capture, midiClear),
     ...midiRows,
     row('Time of day', clock, days),
-    row('Timecode', tcField, h('span.s-dim', follows ? 'this list follows MIDI timecode' : 'turn on Timecode for this list (right-click it)'))));
+    row('Timecode', tcField, h('span.s-dim', follows ? 'this list follows timecode' : 'turn on Timecode for this list (right-click it)'))));
 
   // When it starts.
   const fo = c.fadeOthers;
@@ -595,6 +602,30 @@ function triggersTab(c: Cue): HTMLElement {
     row('It', second.el),
     row('Letting go counts too', toggle(!!c.secondOnRelease, (v) => setCue(c.id, { secondOnRelease: v }), { cls: 's-switch' }).el, h('span.s-dim', 'hotkey, MIDI note or cart button'))));
   return out;
+}
+
+// ---- Timecode ---------------------------------------------------------------------------------------------
+function timecodeTab(c: Cue): HTMLElement {
+  const t = c.ltc ?? { start: '01:00:00:00', fps: 25, output: 1, level: -12 };
+  const set = (fn: (x: typeof t) => void) => setCue(c.id, (k) => { k.ltc = { ...t }; fn(k.ltc); });
+  const startF = text(t.start, (v) => {
+    if (parseTc(v) === null) { startF.value = t.start; startF.classList.add('bad'); return; }
+    set((x) => (x.start = v.trim()));
+  }, { width: 110, placeholder: 'HH:MM:SS:FF' });
+  startF.classList.add('mono', 'right');
+  const fps = popup([24, 25, 29.97, 30].map((f) => ({ value: String(f), label: f === 29.97 ? '29.97 drop frame' : `${f} fps` })), String(t.fps), (v) => set((x) => (x.fps = Number(v))), { cls: 'inline' });
+  const p = store.show.patches.find((x) => x.id === c.patch);
+  const patches = popup([{ value: '', label: '(none)' }, ...store.show.patches.map((x) => ({ value: x.id, label: x.name }))], c.patch ?? '', (v) => setCue(c.id, { patch: v }), { cls: 'inline' });
+  const outs = popup(Array.from({ length: p?.outputs ?? 2 }, (_, o) => ({ value: String(o + 1), label: p?.names[o] || String(o + 1) })), String(t.output), (v) => set((x) => (x.output = Number(v))), { cls: 'inline' });
+  const lvl = levelField(t.level, (v) => set((x) => (x.level = v ?? store.show.settings.minDb)));
+  return h('div.s-pane',
+    h('p.s-cap', { style: 'margin:0 10px 12px' }, 'Sends SMPTE linear timecode (LTC) as audio, for lighting desks, video servers and anything else that follows timecode. It runs for the cue’s duration (Basics), or until it’s stopped if that’s 0.'),
+    group('',
+      row('Start at', startF),
+      row('Frame rate', fps.el),
+      row('Output patch', patches.el),
+      row('Cue output', outs.el),
+      row('Level', lvl.el, h('span.s-dim', 'keep it at line level'))));
 }
 
 // ---- Devamp -----------------------------------------------------------------------------------------------
@@ -683,7 +714,8 @@ function fadeTab(c: Cue): HTMLElement {
   const mode = segmented([{ value: 'abs', label: 'Absolute', title: 'Fade to exactly the levels set here' }, { value: 'rel', label: 'Relative', title: 'Add or take away this many dB from wherever the levels are' }], f.relative ? 'rel' : 'abs', (v) => setCue(c.id, (k) => (k.fade!.relative = v === 'rel')), 'sm');
   out.append(group('',
     row('Stop the target when done', stopT.el),
-    row('Levels are', mode.el)));
+    row('Levels are', mode.el),
+    rateRow(c)));
   if (!target) { out.append(h('div.empty', 'Set a target cue in Basics.')); return out; }
   if (target.type !== 'audio') {
     out.append(h('p.s-cap', { style: 'margin:0 10px' }, `Fades the main level of every audio cue in ${displayName(target, store.show)}.`));
@@ -715,29 +747,97 @@ function fadeTab(c: Cue): HTMLElement {
   return out;
 }
 
+/** Fade the target's playback rate too (and with it the pitch). */
+function rateRow(c: Cue): HTMLElement {
+  const f = c.fade!;
+  const on = f.rate !== undefined && f.rate !== null;
+  const field = text(String(on ? f.rate : 1), (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) { field.value = String(f.rate ?? 1); return; }
+    setCue(c.id, (k) => (k.fade!.rate = Math.max(0.03, Math.min(33, n))));
+  }, { width: 60 });
+  field.classList.add('right');
+  field.disabled = !on;
+  return row('Fade rate to', toggle(on, (v) => setCue(c.id, (k) => (k.fade!.rate = v ? (k.fade!.rate ?? 1) : null)), { cls: 's-switch' }).el, field, h('span.s-dim', '1 is normal speed'));
+}
+
 function curveTab(c: Cue): HTMLElement {
   const f = c.fade!;
-  const seg = segmented([{ value: 's', label: 'S-curve', title: 'Starts and ends gently. Sounds the most natural for most fades' }, { value: 'linear', label: 'Linear', title: 'Changes by the same number of dB every second' }, { value: 'power', label: 'Equal power', title: 'Keeps crossfades from dipping in the middle' }], f.shape, (v) => setCue(c.id, (k) => (k.fade!.shape = v as CurveShape)), 'sm');
-  const cv = h('canvas.curve') as HTMLCanvasElement;
-  requestAnimationFrame(() => {
-    const w = 260, ht = 140, dpr = window.devicePixelRatio || 1;
-    cv.width = w * dpr; cv.height = ht * dpr; cv.style.width = `${w}px`; cv.style.height = `${ht}px`;
+  const seg = segmented([
+    { value: 's', label: 'S-curve', title: 'Starts and ends gently. Sounds the most natural for most fades' },
+    { value: 'linear', label: 'Linear', title: 'Changes by the same number of dB every second' },
+    { value: 'power', label: 'Equal power', title: 'Keeps crossfades from dipping in the middle' },
+    { value: 'custom', label: 'Drawn', title: 'Draw your own curve' },
+  ], f.shape, (v) => setCue(c.id, (k) => {
+    k.fade!.shape = v as CurveShape;
+    // Start a drawn curve from the S-curve's shape.
+    if (v === 'custom' && !k.fade!.custom?.length) k.fade!.custom = [{ t: 0.25, v: 0.15 }, { t: 0.5, v: 0.5 }, { t: 0.75, v: 0.85 }];
+  }), 'sm');
+  const editing = f.shape === 'custom';
+  const W = 360, H = 200, PAD = 12;
+  const cv = h('canvas.curve', { tabindex: '0', title: editing ? 'Click to add a point, drag a point to move it, double-click or Delete to remove it' : 'Choose Drawn to draw your own curve' }) as HTMLCanvasElement;
+  let pts = (f.custom ?? []).map((p) => ({ ...p }));
+  let sel = -1;
+  const X = (t: number) => PAD + t * (W - 2 * PAD);
+  const Y = (v: number) => H - PAD - v * (H - 2 * PAD);
+  const progress = (t: number) => {
+    if (f.shape === 'custom') return customProgress(t, pts);
+    if (f.shape === 's') return (1 - Math.cos(Math.PI * t)) / 2;
+    if (f.shape === 'power') return Math.sin((t * Math.PI) / 2);
+    return t;
+  };
+  const draw = () => {
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
     const g = cv.getContext('2d')!;
     g.scale(dpr, dpr);
-    g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, w, ht);
-    const min = store.show.settings.minDb;
-    const draw = (pts: Float32Array, col: string) => {
-      g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
-      pts.forEach((v, i) => { const x = (i / (pts.length - 1)) * w; const y = ht - 6 - v * (ht - 12); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
-      g.stroke();
+    g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
+    for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(X(i / 4), PAD); g.lineTo(X(i / 4), H - PAD); g.moveTo(PAD, Y(i / 4)); g.lineTo(W - PAD, Y(i / 4)); g.stroke(); }
+    g.strokeStyle = '#ffd60a'; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i <= 120; i++) { const t = i / 120; const x = X(t); const y = Y(progress(t)); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+    g.stroke();
+    if (!editing) return;
+    pts.forEach((p, i) => {
+      g.fillStyle = i === sel ? '#4793f1' : '#e8e8e8';
+      g.beginPath(); g.arc(X(p.t), Y(p.v), 5, 0, Math.PI * 2); g.fill();
+    });
+  };
+  const save = () => setCue(c.id, (k) => { k.fade!.custom = pts.map((p) => ({ t: Math.round(p.t * 1000) / 1000, v: Math.round(p.v * 1000) / 1000 })); });
+  if (editing) {
+    const at = (e: MouseEvent) => {
+      const r = cv.getBoundingClientRect();
+      return { t: Math.min(0.99, Math.max(0.01, (e.clientX - r.left - PAD) / (W - 2 * PAD))), v: Math.min(1, Math.max(0, (H - PAD - (e.clientY - r.top)) / (H - 2 * PAD))) };
     };
-    draw(fadeCurve(0, null, f.shape, min), '#ffd60a');
-    draw(fadeCurve(null, 0, f.shape, min), '#4793f1');
-  });
+    const near = (e: MouseEvent) => {
+      const r = cv.getBoundingClientRect();
+      return pts.findIndex((p) => Math.hypot(X(p.t) - (e.clientX - r.left), Y(p.v) - (e.clientY - r.top)) < 8);
+    };
+    cv.addEventListener('mousedown', (e) => {
+      cv.focus();
+      sel = near(e);
+      if (sel < 0) { pts.push(at(e)); sel = pts.length - 1; }
+      draw();
+      const move = (m: MouseEvent) => { pts[sel] = at(m); draw(); };
+      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); save(); };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+    });
+    cv.addEventListener('dblclick', (e) => { const i = near(e); if (i >= 0) { pts.splice(i, 1); sel = -1; save(); } });
+    cv.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel >= 0) { pts.splice(sel, 1); sel = -1; save(); }
+    });
+  }
+  requestAnimationFrame(draw);
   return h('div.s-pane',
     group('', row('Shape', seg.el)),
-    h('div.curve-wrap', cv, h('div.caption', h('span', { style: 'color:#ffd60a' }, '■ '), 'falling  ', h('span', { style: 'color:#4793f1' }, '■ '), 'rising')),
-    h('p.s-cap', { style: 'margin:8px 10px' }, 'S-curve sounds the most natural for most fades. Equal power keeps crossfades from dipping in the middle.'));
+    h('div.curve-wrap', cv,
+      h('div.caption', 'Across: the fade’s duration. Up: how far through the change. Falling fades use the same shape.'),
+      editing ? button('Start again', () => { pts = [{ t: 0.25, v: 0.15 }, { t: 0.5, v: 0.5 }, { t: 0.75, v: 0.85 }]; save(); }, 'sm', 'Go back to an S-curve to draw from') : h('span')),
+    h('p.s-cap', { style: 'margin:8px 10px' }, editing
+      ? 'Click to add a point, drag to move it, and double-click (or select it and press Delete) to remove it.'
+      : 'S-curve sounds the most natural for most fades. Equal power keeps crossfades from dipping in the middle. Drawn lets you draw your own.'));
 }
 
 // ---- Group ------------------------------------------------------------------------------------------------

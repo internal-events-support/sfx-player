@@ -1,6 +1,6 @@
 // Audio output: one AudioContext per output patch (on that patch's device), and a Voice per playing audio cue.
 //   file channels → input gains → crosspoints → cue output gains → main → trim → patch bus → routing → device
-import { dbToGain, type CurveShape, type Db, type Patch, type Settings } from '../../shared/types';
+import { dbToGain, type CurvePoint, type CurveShape, type Db, type Patch, type Settings } from '../../shared/types';
 export { Voice } from './voice';
 
 const LEAD = 0.03; // seconds between asking to start and the first sample
@@ -120,7 +120,36 @@ export function peaks(buf: AudioBuffer, n = 2000): Float32Array {
 
 // ---- fades ------------------------------------------------------------------------------------------------
 /** Gain values along a fade from one level to another. */
-export function fadeCurve(from: Db, to: Db, shape: CurveShape, min: number, points = 128): Float32Array {
+/**
+ * How far through the change a drawn curve is at time t (0 to 1): a smooth curve through the points that never
+ * overshoots them (monotone cubic), from 0 at the start to 1 at the end.
+ */
+export function customProgress(t: number, pts: CurvePoint[] = []): number {
+  const p = [{ t: 0, v: 0 }, ...pts.filter((x) => x.t > 0 && x.t < 1).sort((a, b) => a.t - b.t), { t: 1, v: 1 }];
+  const n = p.length;
+  const d: number[] = [];
+  for (let i = 0; i < n - 1; i++) d.push((p[i + 1].v - p[i].v) / Math.max(1e-6, p[i + 1].t - p[i].t));
+  const m: number[] = [d[0]];
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+  m.push(d[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / d[i];
+    const b = m[i + 1] / d[i];
+    const h = a * a + b * b;
+    if (h > 9) { const k = 3 / Math.sqrt(h); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i]; }
+  }
+  let i = 0;
+  while (i < n - 2 && t > p[i + 1].t) i++;
+  const h = Math.max(1e-6, p[i + 1].t - p[i].t);
+  const s = Math.min(1, Math.max(0, (t - p[i].t) / h));
+  const s2 = s * s;
+  const s3 = s2 * s;
+  const v = (2 * s3 - 3 * s2 + 1) * p[i].v + (s3 - 2 * s2 + s) * h * m[i] + (-2 * s3 + 3 * s2) * p[i + 1].v + (s3 - s2) * h * m[i + 1];
+  return Math.min(1, Math.max(0, v));
+}
+
+export function fadeCurve(from: Db, to: Db, shape: CurveShape, min: number, points = 128, custom?: CurvePoint[]): Float32Array {
   const g0 = dbToGain(from, min);
   const g1 = dbToGain(to, min);
   const d0 = from === null || from <= min ? min : from;
@@ -131,7 +160,7 @@ export function fadeCurve(from: Db, to: Db, shape: CurveShape, min: number, poin
     let g: number;
     if (shape === 'power') g = Math.sqrt((1 - t) * g0 * g0 + t * g1 * g1);
     else {
-      const p = shape === 's' ? (1 - Math.cos(Math.PI * t)) / 2 : t;
+      const p = shape === 's' ? (1 - Math.cos(Math.PI * t)) / 2 : shape === 'custom' ? customProgress(t, custom) : t;
       g = Math.pow(10, (d0 + (d1 - d0) * p) / 20);
     }
     out[i] = g;

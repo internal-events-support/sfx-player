@@ -1,12 +1,15 @@
 // Remote control, in the window: carries out commands from HTTP, OSC, the phone remote and Companion, and publishes
 // the show's state for them. Commands are paths like ['go'], ['cue', '5', 'start'] or ['playhead', 'next'].
-import { cueById, cueLabel, displayName, fmtTime, walk, type Cue, type CueList } from '../shared/types';
+import { cueById, cueLabel, displayName, fmtTime, TYPE_LABEL, walk, type Cue, type CueList, type CueType } from '../shared/types';
 import * as P from './engine/player';
-import { activeList, applyRemoteShow, flat, on, save, select, setCue, setList, store } from './store';
+import { activeList, addCue, applyRemoteShow, flat, on, save, select, setCue, setList, setMode, store } from './store';
 import { markEditFrom } from './mirror';
 import type { Show } from '../shared/types';
 
 const cueJson = (c: Cue) => ({ number: c.number, name: displayName(c, store.show), id: c.id, type: c.type });
+/** A cue the way QLab's queries describe one. */
+const brief = (c: Cue) => ({ uniqueID: c.id, number: c.number, name: displayName(c, store.show), listName: displayName(c, store.show), type: TYPE_LABEL[c.type], colorName: c.color || 'none', flagged: c.flagged, armed: c.armed });
+const tree = (cs: Cue[]): unknown[] => cs.map((c) => ({ ...brief(c), ...(c.children ? { cues: tree(c.children) } : {}) }));
 
 /** Cues a reference means: a number (or name), "selected", "playhead", "active" or "*". */
 function findCues(ref: string, byId = false): Cue[] {
@@ -38,6 +41,8 @@ function findList(ref: string): CueList {
 }
 const truthy = (v: unknown) => v === true || v === 1 || /^(1|true|on|yes|t|y)$/i.test(String(v));
 const num = (v: unknown, what: string) => {
+  // Nothing (or null, which is what a sender's NaN arrives as) isn't 0.
+  if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) throw new Error(`${what} needs a number`);
   const n = Number(v);
   if (!Number.isFinite(n)) throw new Error(`${what} needs a number`);
   return n;
@@ -63,12 +68,41 @@ function levelKey(i: number, o: number): string {
   return `x:${i - 1},${o - 1}`;
 }
 
+/**
+ * QLab-style value arguments: a value, "toggle" or a /toggle suffix for true/false settings, and "+ 2" / "- 2"
+ * (or /+/2) to step a number up or down.
+ */
+function stepped(rest: string[], args: unknown[]): { arg: unknown; delta: number | null; toggle: boolean } {
+  const r = rest.filter((x) => x !== 'live');
+  if (r[0] === '+' || r[0] === '-') {
+    const n = Number(args[0] ?? r[1]);
+    if (!Number.isFinite(n)) throw new Error('A step needs a number');
+    return { arg: undefined, delta: r[0] === '+' ? n : -n, toggle: false };
+  }
+  const toggle = r[0] === 'toggle' || args[0] === 'toggle';
+  return { arg: toggle ? undefined : (args[0] ?? r[0]), delta: null, toggle };
+}
+
 async function cueCommand(cs: Cue[], verb: string, rest: string[], args: unknown[]): Promise<unknown> {
   const v = verb.toLowerCase();
   const first = cs[0];
-  const arg = args[0] ?? rest[0];
+  const st = stepped(rest, args);
+  const arg = st.arg;
+  /** Set a number from a value or a step, within limits; returns the result. */
+  const setNum = (cur: number, min: number, max: number, set: (c: Cue, n: number) => void): number | undefined => {
+    if (arg === undefined && st.delta === null) return undefined;
+    for (const c of cs) set(c, Math.max(min, Math.min(max, st.delta !== null ? cur + st.delta : num(arg, verb))));
+    return st.delta !== null ? cur + st.delta : num(arg, verb);
+  };
+  /** Set a true/false from a value or a toggle. */
+  const setBool = (cur: boolean, set: (c: Cue, b: boolean) => void): void => {
+    if (st.toggle) cs.forEach((c) => set(c, !cur));
+    else if (arg !== undefined) cs.forEach((c) => set(c, truthy(arg)));
+  };
   switch (v) {
     case 'start': case 'go': cs.forEach((c) => P.start(c, { audition: P.alwaysAudition })); return;
+    // Stream Deck's "toggle": start it, or stop it if it's playing.
+    case 'toggle': cs.forEach((c) => (P.runs.get(c.id) ? P.stop(c) : P.start(c, { audition: P.alwaysAudition }))); return;
     case 'stop': case 'hardstop': cs.forEach((c) => P.stop(c)); return;
     case 'panic': cs.forEach((c) => P.stop(c, store.show.settings.panicTime)); return;
     case 'panicintime': cs.forEach((c) => P.stop(c, num(arg, 'panicInTime'))); return;
@@ -90,12 +124,22 @@ async function cueCommand(cs: Cue[], verb: string, rest: string[], args: unknown
     case 'level': case 'sliderlevel': {
       const live = rest.includes('live');
       const nums = rest.filter((x) => x !== 'live');
-      const i = Number(nums[0] ?? 0);
-      const o = Number(nums[1] ?? 0);
-      const raw = args[0] ?? nums[2];
+      // /sliderLevel/{out} is an output level; /level/{in}/{out} a crosspoint (0 = main).
+      const two = v === 'level' || nums.length >= 2 && nums[1] !== '+' && nums[1] !== '-';
+      const i = two ? Number(nums[0] ?? 0) : 0;
+      const o = two ? Number(nums[1] ?? 0) : Number(nums[0] ?? 0);
+      const after = nums.slice(two ? 2 : 1);
       const key = levelKey(i, o);
-      if (raw === undefined) return P.levelAt(first.levels ?? { main: 0, inputs: [], outputs: [], cross: {} }, key);
-      const db = String(raw).toLowerCase().includes('inf') ? null : num(raw, 'level');
+      const cur = P.levelAt(first.levels ?? { main: 0, inputs: [], outputs: [], cross: {} }, key);
+      let raw = args[0] ?? after[0];
+      if (after[0] === '+' || after[0] === '-') {
+        const n = Number(args[0] ?? after[1]);
+        if (!Number.isFinite(n)) throw new Error('A step needs a number');
+        raw = (cur ?? store.show.settings.minDb) + (after[0] === '+' ? n : -n);
+      }
+      if (raw === undefined) return cur;
+      let db = String(raw).toLowerCase().includes('inf') ? null : num(raw, 'level');
+      if (db !== null) db = db <= store.show.settings.minDb ? null : Math.min(store.show.settings.maxDb, db);
       for (const c of cs) {
         P.liveLevel(c, key, db);
         if (!live) setCue(c.id, (k) => {
@@ -114,13 +158,29 @@ async function cueCommand(cs: Cue[], verb: string, rest: string[], args: unknown
     case 'notes': if (arg !== undefined) setCue(first.id, { notes: String(arg) }); return first.notes;
     case 'type': return first.type;
     case 'uniqueid': return first.id;
-    case 'armed': if (arg !== undefined) cs.forEach((c) => setCue(c.id, { armed: truthy(arg) })); return first.armed;
-    case 'flagged': if (arg !== undefined) cs.forEach((c) => setCue(c.id, { flagged: truthy(arg) })); return first.flagged;
+    case 'armed': setBool(first.armed, (c, b) => setCue(c.id, { armed: b })); return cueById(store.show, first.id)?.armed;
+    case 'flagged': setBool(first.flagged, (c, b) => setCue(c.id, { flagged: b })); return cueById(store.show, first.id)?.flagged;
+    case 'autoload': return true; // every cue is loaded ahead here
+    case 'rate': {
+      const cur = first.rate ?? 1;
+      const live = rest.includes('live');
+      const n = setNum(cur, 0.03, 33, (c, r) => { if (!live) setCue(c.id, { rate: r }); P.liveRate(c, r); });
+      return n ?? cur;
+    }
     case 'colorname': if (arg !== undefined) cs.forEach((c) => setCue(c.id, { color: String(arg).toLowerCase() === 'none' ? '' : String(arg).toLowerCase() })); return first.color || 'none';
-    case 'prewait': if (arg !== undefined) setCue(first.id, { preWait: num(arg, 'preWait') }); return first.preWait;
-    case 'postwait': if (arg !== undefined) setCue(first.id, { postWait: num(arg, 'postWait') }); return first.postWait;
-    case 'duration': if (arg !== undefined && (first.type === 'fade' || first.type === 'wait')) setCue(first.id, { duration: num(arg, 'duration') }); return P.cueLength(first);
-    case 'continuemode': if (arg !== undefined) setCue(first.id, { continueMode: (['none', 'continue', 'follow'] as const)[num(arg, 'continueMode')] ?? 'none' }); return ['none', 'continue', 'follow'].indexOf(first.continueMode);
+    case 'prewait': return setNum(first.preWait, 0, 86400, (c, n) => setCue(c.id, { preWait: n })) ?? first.preWait;
+    case 'postwait': return setNum(first.postWait, 0, 86400, (c, n) => setCue(c.id, { postWait: n })) ?? first.postWait;
+    case 'duration': {
+      if (first.type !== 'fade' && first.type !== 'wait') return P.cueLength(first);
+      return setNum(first.duration, 0, 86400, (c, n) => setCue(c.id, { duration: n })) ?? first.duration;
+    }
+    case 'continuemode': {
+      const modes = ['none', 'continue', 'follow'] as const;
+      const cur = modes.indexOf(first.continueMode);
+      if (st.delta !== null) cs.forEach((c) => setCue(c.id, { continueMode: modes[(((modes.indexOf(c.continueMode) + st.delta!) % 3) + 3) % 3] }));
+      else if (arg !== undefined) cs.forEach((c) => setCue(c.id, { continueMode: modes[num(arg, 'continueMode')] ?? 'none' }));
+      return modes.indexOf(cueById(store.show, first.id)?.continueMode ?? 'none') ?? cur;
+    }
     case 'isrunning': return !!P.runs.get(first.id) && !P.runs.get(first.id)!.paused;
     case 'ispaused': return !!P.runs.get(first.id)?.paused;
     case 'isbroken': return store.warnings.has(first.id);
@@ -135,6 +195,21 @@ export async function command(path: string[], args: unknown[]): Promise<unknown>
   const [head = '', ...rest] = path;
   switch (head.toLowerCase()) {
     case 'state': return snapshot();
+    // QLab-style questions about the show.
+    case 'cuelists': return store.show.lists.map((l) => ({ uniqueID: l.id, number: '', name: l.name, type: l.kind === 'cart' ? 'Cue Cart' : 'Cue List', cues: tree(l.cues) }));
+    case 'selectedcues': return [...store.selection].map((id) => cueById(store.show, id)).filter((c): c is Cue => !!c).map(brief);
+    case 'runningcues': case 'runningorpausedcues': return [...P.runs.values()].filter((r) => head.toLowerCase() === 'runningorpausedcues' || !r.paused).map((r) => brief(r.cue));
+    case 'showmode': {
+      const w = String(rest[0] ?? args[0] ?? '');
+      if (w) setMode(w === 'toggle' ? (store.mode === 'show' ? 'edit' : 'show') : truthy(w) ? 'show' : 'edit');
+      return store.mode === 'show';
+    }
+    case 'new': {
+      const type = String(rest[0] ?? args[0] ?? '').toLowerCase() as CueType;
+      if (!(type in TYPE_LABEL)) throw new Error(`Can’t make a cue of type ${type || '(none)'}`);
+      const made = addCue(type);
+      return made[0]?.id ?? null;
+    }
     case 'go': {
       if (rest[0]) {
         const c = oneCue(rest[0]);
@@ -160,7 +235,7 @@ export async function command(path: string[], args: unknown[]): Promise<unknown>
       return;
     }
     case 'stop': case 'hardstop': P.stopAll(); return;
-    case 'panic': if (args[0] !== undefined) P.panicIn(num(args[0], 'panic')); else P.panic(); return;
+    case 'panic': if (args[0] !== undefined && args[0] !== null) P.panicIn(num(args[0], 'panic')); else P.panic(); return;
     case 'pause': P.pauseAll(); return;
     case 'resume': P.resumeAll(); return;
     case 'reset': P.resetAll(); return;

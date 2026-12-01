@@ -1,11 +1,22 @@
-// One playing audio cue. Its plan is the cue's slices (each with a play count) repeated by its play count; each
-// stretch gets its own source, scheduled on the audio clock just before the previous one ends, so it's gapless.
+// One playing audio cue. Its plan is the cue's slices (each with a play count) repeated by its play count.
 //   source → built-in fade → file channels → input gains → crosspoints → cue outputs → main → trim → patch bus
+//
+// Positions inside the voice are in seconds of the file's content, so the rate can change while it plays (rate
+// fades, live rate changes): the clock advances content at the current rate.
+//
+// Two kinds of source:
+// - a decoded buffer: each stretch gets its own buffer source, scheduled on the audio clock just before the
+//   previous one ends, so it's gapless and sample-accurate;
+// - a streamed file (long files, so they aren't held in memory): one media element that follows the same plan,
+//   seeking at loop points.
 import { dbToGain, defaultLevels, type CurveShape, type Cue, type Db, type Levels, type Settings } from '../../shared/types';
 import { fadeCurve, ramp, type PatchOut } from './audio';
 
 /** A stretch of the file and how many times it plays in a row (Infinity = until devamped). */
 interface Seg { a: number; b: number; count: number }
+
+/** A long file played from disk instead of from memory. */
+export interface Streamed { media: HTMLAudioElement; duration: number; channels: number }
 
 function sCurve(from: number, to: number, n = 64): Float32Array {
   const out = new Float32Array(n);
@@ -17,8 +28,16 @@ export class Voice {
   private segs: Seg[] = [];
   private outer = 1;
   private rate: number;
+  private readonly fileLen: number;
+  private readonly buffer: AudioBuffer | null;
+  private readonly stream: Streamed | null;
+  private mediaNode: MediaElementAudioSourceNode | null = null;
   private srcs: AudioBufferSourceNode[] = [];
+  /** The buffer source playing now, where its stretch ends (content seconds) and what comes after it. */
+  private cur: { src: AudioBufferSourceNode; endContent: number; looping: boolean; next: [number, number] } | null = null;
   private nextTimer = 0;
+  private watchTimer = 0;
+  private rateTimer = 0;
   private env: GainNode;
   private splitter: ChannelSplitterNode;
   private inG: GainNode[] = [];
@@ -29,17 +48,20 @@ export class Voice {
   /** Current levels, changed by fades (the cue's saved levels aren't). */
   live: Levels;
   private startedAt = 0; // ctx time the current schedule started
-  private posAtStart = 0; // action time (seconds) at that moment
-  private pausedAt = 0;
+  private posAtStart = 0; // content position at that moment
+  private pausedAt = 0; // content position while paused
   state: 'playing' | 'paused' | 'done' = 'playing';
   onEnd: () => void = () => undefined;
   private stopTimer = 0;
   private readonly mute: boolean;
 
-  constructor(readonly cue: Cue, readonly buffer: AudioBuffer, readonly out: PatchOut, private settings: () => Settings, opts: { mute?: boolean } = {}) {
+  constructor(readonly cue: Cue, source: AudioBuffer | Streamed, readonly out: PatchOut, private settings: () => Settings, opts: { mute?: boolean } = {}) {
     const ctx = out.ctx;
     this.mute = !!opts.mute;
-    const nIn = buffer.numberOfChannels;
+    this.buffer = source instanceof AudioBuffer ? source : null;
+    this.stream = source instanceof AudioBuffer ? null : source;
+    this.fileLen = this.buffer ? this.buffer.duration : this.stream!.duration;
+    const nIn = this.buffer ? this.buffer.numberOfChannels : this.stream!.channels;
     this.live = JSON.parse(JSON.stringify(cue.levels && cue.levels.inputs.length === nIn ? cue.levels : defaultLevels(nIn, out.patch.outputs))) as Levels;
     const nOut = this.live.outputs.length;
     this.rate = Math.max(0.03, Math.min(33, cue.rate || 1));
@@ -51,6 +73,11 @@ export class Voice {
     this.env.channelInterpretation = 'discrete';
     this.splitter = ctx.createChannelSplitter(nIn);
     this.env.connect(this.splitter);
+    if (this.stream) {
+      this.stream.media.preservesPitch = false;
+      this.mediaNode = ctx.createMediaElementSource(this.stream.media);
+      this.mediaNode.connect(this.env);
+    }
     const mono = (g: GainNode) => { g.channelCount = 1; g.channelCountMode = 'explicit'; g.channelInterpretation = 'discrete'; return g; };
     for (let o = 0; o < nOut; o++) {
       const og = mono(ctx.createGain());
@@ -80,19 +107,20 @@ export class Voice {
     }
   }
 
-  // ---- the plan -------------------------------------------------------------------------------------------
+  /** Streamed from disk rather than decoded into memory. */
+  get streamed(): boolean {
+    return !!this.stream;
+  }
+
+  // ---- the plan (in content seconds) ----------------------------------------------------------------------
   private plan(): void {
     const c = this.cue;
-    const fileEnd = this.buffer.duration;
-    const a0 = Math.min(Math.max(0, c.start ?? 0), fileEnd);
-    const b0 = Math.max(a0 + 0.001, Math.min(c.end ?? fileEnd, fileEnd));
+    const a0 = Math.min(Math.max(0, c.start ?? 0), this.fileLen);
+    const b0 = Math.max(a0 + 0.001, Math.min(c.end ?? this.fileLen, this.fileLen));
     const marks = [...new Set(c.slices ?? [])].sort((p, q) => p - q);
     const bounds = [a0, ...marks.filter((t) => t > a0 + 0.04 && t < b0 - 0.04), b0];
     // Counts belong to slices of the whole file, so markers outside the trim still decide which count is whose.
-    const countAt = (t: number) => {
-      const i = marks.filter((m) => m <= t + 1e-6).length;
-      return c.sliceCounts?.[i] ?? 1;
-    };
+    const countAt = (t: number) => c.sliceCounts?.[marks.filter((m) => m <= t + 1e-6).length] ?? 1;
     const segs: Seg[] = [];
     for (let i = 0; i < bounds.length - 1; i++) {
       const n = countAt(bounds[i]);
@@ -106,43 +134,62 @@ export class Voice {
     this.segs = segs;
     this.outer = c.loop ? Infinity : Math.max(1, Math.round(c.playCount ?? 1));
   }
-  private segDur(s: Seg): number {
-    return (s.count * (s.b - s.a)) / this.rate;
+  private segContent(s: Seg): number {
+    return s.count * (s.b - s.a);
   }
-  private get passDur(): number {
-    return this.segs.reduce((t, s) => t + this.segDur(s), 0);
+  private get passContent(): number {
+    return this.segs.reduce((t, s) => t + this.segContent(s), 0);
   }
-  /** Length of the whole action in seconds (Infinity while something loops forever). */
-  get duration(): number {
-    const p = this.passDur;
+  private get totalContent(): number {
+    const p = this.passContent;
     if (!this.segs.length) return 0;
     if (!Number.isFinite(p) || !Number.isFinite(this.outer)) return Infinity;
     return p * this.outer;
   }
-  /** Which pass, stretch and how far into it a position is. */
+  /** Seconds the whole action lasts at the current rate (Infinity while something loops forever). */
+  get duration(): number {
+    return this.totalContent / this.rate;
+  }
+  /** Which pass, stretch and how far into it a content position is. */
   private locate(pos: number): { pass: number; k: number; p: number } | null {
     if (!this.segs.length) return null;
-    const pd = this.passDur;
+    const pd = this.passContent;
     const fin = Number.isFinite(pd) && pd > 0;
     const pass = fin ? Math.floor(pos / pd) : 0;
     let p = fin ? pos - pass * pd : pos;
     for (let k = 0; k < this.segs.length; k++) {
-      const d = this.segDur(this.segs[k]);
+      const d = this.segContent(this.segs[k]);
       if (p < d) return { pass, k, p };
       p -= d;
     }
     const k = this.segs.length - 1;
-    return { pass, k, p: this.segDur(this.segs[k]) };
+    return { pass, k, p: this.segContent(this.segs[k]) };
+  }
+  private fileAt(content: number): number {
+    const loc = this.locate(content);
+    if (!loc) return this.cue.start ?? 0;
+    const s = this.segs[loc.k];
+    return s.a + (loc.p % (s.b - s.a));
+  }
+  /** Content position now. */
+  private contentNow(): number {
+    if (this.state === 'paused') return this.pausedAt;
+    const t = this.totalContent;
+    if (this.state === 'done') return Number.isFinite(t) ? t : 0;
+    return Math.max(0, Math.min(t, this.posAtStart + (this.out.ctx.currentTime - this.startedAt) * this.rate));
   }
 
   // ---- scheduling -----------------------------------------------------------------------------------------
   private clearSources(at: number): void {
     clearTimeout(this.nextTimer);
+    clearInterval(this.watchTimer);
     for (const s of this.srcs) {
       s.onended = null;
       try { s.stop(at); } catch { /* not started */ }
     }
     this.srcs = [];
+    this.cur = null;
+    if (this.stream) this.stream.media.pause();
   }
 
   private scheduleSeg(pass: number, k: number, p: number, when: number): void {
@@ -156,30 +203,69 @@ export class Voice {
     const src = ctx.createBufferSource();
     src.buffer = this.buffer;
     src.playbackRate.value = this.rate;
-    const offset = s.a + ((p * this.rate) % len);
+    const offset = s.a + (p % len);
     src.connect(this.env);
-    if (s.count > 1) {
+    const looping = s.count > 1;
+    if (looping) {
       src.loop = true;
       src.loopStart = s.a;
       src.loopEnd = s.b;
       src.start(when, offset);
     } else src.start(when, offset, s.b - offset);
-    const segEnd = when + (this.segDur(s) - p);
-    if (s.count > 1 && Number.isFinite(segEnd)) src.stop(segEnd);
-    this.srcs.push(src);
-    src.onended = () => { this.srcs = this.srcs.filter((x) => x !== src); };
-    if (!Number.isFinite(segEnd)) return; // loops until devamped
+    const contentAtWhen = this.posAtStart + (when - this.startedAt) * this.rate;
+    const endContent = contentAtWhen + (this.segContent(s) - p);
     let nk = k + 1;
     let np = pass;
     if (nk >= this.segs.length) { nk = 0; np++; }
-    const lead = Math.max(0, (segEnd - ctx.currentTime - 0.3) * 1000);
-    this.nextTimer = window.setTimeout(() => { if (this.state === 'playing') this.scheduleSeg(np, nk, 0, segEnd); }, lead);
+    this.srcs.push(src);
+    this.cur = { src, endContent, looping, next: [np, nk] };
+    src.onended = () => { this.srcs = this.srcs.filter((x) => x !== src); };
+    this.armNext(when);
   }
 
-  /** Built-in fade in and out, on the envelope gain. */
-  private envelope(pos: number, when: number): void {
+  /** Schedule what follows the current stretch, just before it ends, at the current rate. */
+  private armNext(from: number): void {
+    clearTimeout(this.nextTimer);
+    const c = this.cur;
+    if (!c || !Number.isFinite(c.endContent)) return; // loops until devamped
+    const ctx = this.out.ctx;
+    const endAt = this.startedAt + (c.endContent - this.posAtStart) / this.rate;
+    if (c.looping) c.src.stop(endAt);
+    const lead = Math.max(0, (endAt - ctx.currentTime - 0.3) * 1000);
+    void from;
+    this.nextTimer = window.setTimeout(() => {
+      if (this.state !== 'playing' || this.cur !== c) return;
+      const t = this.startedAt + (c.endContent - this.posAtStart) / this.rate;
+      this.scheduleSeg(c.next[0], c.next[1], 0, t);
+    }, lead);
+  }
+
+  /** Streams follow the clock: the element plays, and is moved whenever the plan says it should be elsewhere. */
+  private playStream(when: number): void {
+    const m = this.stream!.media;
+    const ctx = this.out.ctx;
+    m.playbackRate = this.rate;
+    m.currentTime = this.fileAt(this.posAtStart);
+    const go = () => { if (this.state === 'playing') void m.play().catch(() => undefined); };
+    const wait = Math.max(0, (when - ctx.currentTime) * 1000);
+    if (wait > 1) setTimeout(go, wait); else go();
+    clearInterval(this.watchTimer);
+    this.watchTimer = window.setInterval(() => {
+      if (this.state !== 'playing') return;
+      const c = this.contentNow();
+      if (c >= this.totalContent) { this.clearSources(ctx.currentTime); this.finish(); return; }
+      const want = this.fileAt(c);
+      // A loop or the next slice: jump there. Small drift is left alone.
+      if (Math.abs(m.currentTime - want) > 0.2) m.currentTime = want;
+      if (m.paused && ctx.currentTime >= when) void m.play().catch(() => undefined);
+    }, 10);
+  }
+
+  /** Built-in fade in and out, on the envelope gain (in real seconds at the current rate). */
+  private envelope(content: number, when: number): void {
     const g = this.env.gain;
     g.cancelScheduledValues(0);
+    const pos = content / this.rate;
     const T = this.duration;
     const fi = Math.max(0, this.cue.fadeIn ?? 0);
     const fo = Number.isFinite(T) ? Math.min(Math.max(0, this.cue.fadeOut ?? 0), T) : 0;
@@ -199,45 +285,80 @@ export class Voice {
     }
   }
 
-  /** Start at `pos` seconds into the action (0 = the cue's start). */
+  /** Start at `pos` seconds into the action (at the current rate; 0 = the cue's start). */
   play(pos = 0, when = this.out.startTime()): void {
-    this.clearSources(when);
-    this.startedAt = when;
-    this.posAtStart = pos;
-    this.state = 'playing';
-    const loc = this.locate(pos);
-    if (!loc || pos >= this.duration) { this.scheduleSeg(Infinity, 0, 0, when); return; }
-    this.envelope(pos, when);
-    this.scheduleSeg(loc.pass, loc.k, loc.p, when);
+    this.playContent(pos * this.rate, when);
   }
 
-  /** Seconds into the action. */
+  private playContent(content: number, when: number): void {
+    this.clearSources(when);
+    this.startedAt = when;
+    this.posAtStart = content;
+    this.state = 'playing';
+    const loc = this.locate(content);
+    if (!loc || content >= this.totalContent) { this.scheduleSeg(Infinity, 0, 0, when); return; }
+    this.envelope(content, when);
+    if (this.stream) this.playStream(when);
+    else this.scheduleSeg(loc.pass, loc.k, loc.p, when);
+  }
+
+  /** Seconds into the action, at the current rate. */
   elapsed(): number {
-    if (this.state === 'paused') return this.pausedAt;
-    const d = this.duration;
-    if (this.state === 'done') return Number.isFinite(d) ? d : 0;
-    return Math.max(0, Math.min(d, this.posAtStart + (this.out.ctx.currentTime - this.startedAt)));
+    return this.contentNow() / this.rate;
   }
 
   /** Where in the file it's playing now (seconds), for the waveform. */
   filePosition(): number {
-    const loc = this.locate(this.elapsed());
-    if (!loc) return this.cue.start ?? 0;
-    const s = this.segs[loc.k];
-    return s.a + ((loc.p * this.rate) % (s.b - s.a));
+    return this.fileAt(this.contentNow());
   }
 
   pause(): void {
     if (this.state !== 'playing') return;
-    this.pausedAt = this.elapsed();
+    this.pausedAt = this.contentNow();
     this.state = 'paused';
+    clearInterval(this.rateTimer);
     this.clearSources(this.out.ctx.currentTime);
     this.env.gain.cancelScheduledValues(0);
   }
 
   resume(): void {
     if (this.state !== 'paused') return;
-    this.play(this.pausedAt);
+    this.playContent(this.pausedAt, this.out.startTime());
+  }
+
+  /** Change the rate (and pitch) now, carrying on from where it is. */
+  setRate(r: number, glide = 0.02): void {
+    r = Math.max(0.03, Math.min(33, r));
+    if (this.state !== 'playing') { if (this.state === 'paused') this.rate = r; return; }
+    const ctx = this.out.ctx;
+    const T = ctx.currentTime + glide;
+    const content = this.posAtStart + (T - this.startedAt) * this.rate;
+    for (const s of this.srcs) {
+      s.playbackRate.cancelScheduledValues(ctx.currentTime);
+      s.playbackRate.setValueAtTime(s.playbackRate.value, ctx.currentTime);
+      s.playbackRate.linearRampToValueAtTime(r, T);
+    }
+    this.rate = r;
+    this.posAtStart = content;
+    this.startedAt = T;
+    if (this.stream) this.stream.media.playbackRate = r;
+    if (this.cur) this.armNext(T);
+    this.envelope(content, T);
+  }
+
+  /** Fade the rate to `to` over `dur` seconds. */
+  fadeRate(to: number, dur: number, shape: CurveShape): void {
+    clearInterval(this.rateTimer);
+    const from = this.rate;
+    if (dur <= 0.05) return this.setRate(to);
+    const t0 = performance.now();
+    this.rateTimer = window.setInterval(() => {
+      if (this.state !== 'playing') return;
+      const t = Math.min(1, (performance.now() - t0) / 1000 / dur);
+      const p = shape === 'linear' ? t : (1 - Math.cos(Math.PI * t)) / 2;
+      this.setRate(from + (to - from) * p, 0.05);
+      if (t >= 1) clearInterval(this.rateTimer);
+    }, 50);
   }
 
   /**
@@ -248,29 +369,29 @@ export class Voice {
   devamp(mode: 'slice' | 'cue', stopAfter = false): number | null {
     if (this.state !== 'playing') return null;
     const T = this.out.ctx.currentTime + 0.05;
-    const posT = this.posAtStart + (T - this.startedAt);
+    const posT = this.posAtStart + (T - this.startedAt) * this.rate;
     const loc = this.locate(posT);
     if (!loc) return null;
-    let exitPos: number;
+    let exit: number;
     if (mode === 'slice') {
       const s = this.segs[loc.k];
       if (s.count <= 1) return null;
-      const lenR = (s.b - s.a) / this.rate;
-      const done = Math.floor(loc.p / lenR) + 1;
+      const len = s.b - s.a;
+      const done = Math.floor(loc.p / len) + 1;
       s.count = done;
-      exitPos = posT - loc.p + done * lenR;
+      exit = posT - loc.p + done * len;
       if (stopAfter) { this.segs = this.segs.slice(0, loc.k + 1); this.outer = loc.pass + 1; }
     } else {
       if (!(this.outer > 1 || this.segs.some((s) => !Number.isFinite(s.count)))) return null;
       this.segs.forEach((s, k) => {
         if (Number.isFinite(s.count)) return;
-        s.count = k === loc.k ? Math.floor(loc.p / ((s.b - s.a) / this.rate)) + 1 : 1;
+        s.count = k === loc.k ? Math.floor(loc.p / (s.b - s.a)) + 1 : 1;
       });
       this.outer = loc.pass + 1;
-      exitPos = this.duration;
+      exit = this.totalContent;
     }
-    this.play(posT, T); // the same sound with a new plan, so it carries on seamlessly
-    return this.startedAt + (exitPos - this.posAtStart);
+    this.playContent(posT, T); // the same sound with a new plan, so it carries on seamlessly
+    return this.startedAt + (exit - this.posAtStart) / this.rate;
   }
 
   /** Stop now, or fade the main level out over `fade` seconds first. */
@@ -291,9 +412,17 @@ export class Voice {
     this.state = 'done';
     clearTimeout(this.stopTimer);
     clearTimeout(this.nextTimer);
+    clearInterval(this.watchTimer);
+    clearInterval(this.rateTimer);
     setTimeout(() => {
       try { this.env.disconnect(); } catch { /* gone */ }
       for (const g of this.trimG) { try { g.disconnect(); } catch { /* gone */ } }
+      if (this.stream) {
+        // Let go of the file.
+        try { this.mediaNode?.disconnect(); } catch { /* gone */ }
+        this.stream.media.removeAttribute('src');
+        this.stream.media.load();
+      }
     }, 50);
     this.onEnd();
   }
@@ -325,9 +454,9 @@ export class Voice {
   }
 
   /** Fade one level to `to` dB over `dur` seconds. */
-  fadeParam(key: string, to: Db, dur: number, shape: CurveShape): void {
+  fadeParam(key: string, to: Db, dur: number, shape: CurveShape, custom?: { t: number; v: number }[]): void {
     const from = this.getLive(key);
-    const curve = fadeCurve(from, to, shape, this.settings().minDb);
+    const curve = fadeCurve(from, to, shape, this.settings().minDb, 128, custom);
     for (const p of this.params(key)) ramp(p, this.out.ctx, curve, this.out.ctx.currentTime, dur);
     this.setLiveValue(key, to);
   }

@@ -2,6 +2,7 @@
 import { cueLabel } from '../../shared/types';
 import { button, h } from '../kit';
 import { edit, PASTE_GROUPS, pasteProperties, renumber, selected, store } from '../store';
+import { audioInputs } from '../engine/triggers';
 
 function sheet(title: string, body: HTMLElement, okLabel: string, onOk: () => string | void): void {
   const err = h('p.s-warn', { style: 'margin:0 0 10px' });
@@ -49,10 +50,20 @@ export function renumberSheet(): void {
 }
 
 /** Whether a list follows incoming MIDI timecode, at what frame rate, and what happens when it stops. */
-export function timecodeSheet(listId: string): void {
+export async function timecodeSheet(listId: string): Promise<void> {
   const l = store.show.lists.find((x) => x.id === listId);
   if (!l) return;
   const t = l.timecode ?? { enabled: false, fps: 25, onStop: 'continue' as const };
+  const inputs = await audioInputs();
+  const source = h('select.s-field', {}, h('option', { value: 'mtc' }, 'MIDI timecode (MTC)'), h('option', { value: 'ltc' }, 'Audio timecode (LTC)')) as HTMLSelectElement;
+  source.value = t.source ?? 'mtc';
+  const dev = h('select.s-field', {}, ...inputs.map((i) => h('option', { value: i.id }, i.label))) as HTMLSelectElement;
+  dev.value = t.ltcDevice ?? '';
+  const chan = h('input.s-field.right', { value: String(t.ltcChannel ?? 1), style: 'width:50px' }) as HTMLInputElement;
+  const ltcRows = h('div.ts-body', h('label.ts-row', { title: 'The audio input the LTC comes in on' }, h('span', 'LTC input'), dev), h('label.ts-row', { title: 'Which channel of that input carries the LTC' }, h('span', 'Channel'), chan));
+  const showLtc = () => (ltcRows.hidden = source.value !== 'ltc');
+  source.addEventListener('change', showLtc);
+  showLtc();
   const on = h('input', { type: 'checkbox' }) as HTMLInputElement;
   on.checked = t.enabled;
   const fps = h('select.s-field', {}, ...[24, 25, 29.97, 30].map((f) => h('option', { value: String(f) }, f === 29.97 ? '29.97 drop frame' : `${f} fps`))) as HTMLSelectElement;
@@ -61,12 +72,14 @@ export function timecodeSheet(listId: string): void {
   stop.value = t.onStop;
   sheet(`Timecode for ${l.name}`,
     h('div.ts-body',
-      h('label.check.ts-check', on, 'Follow incoming MIDI timecode'),
+      h('label.check.ts-check', on, 'Follow incoming timecode'),
+      h('label.ts-row', { title: 'Where the timecode comes from' }, h('span', 'Source'), source),
+      ltcRows,
       h('label.ts-row', { title: 'Must match what the timecode source sends' }, h('span', 'Frame rate'), fps),
       h('label.ts-row', { title: 'What happens to cues timecode started when it stops for more than a second' }, h('span', 'When timecode stops, cues it started'), stop),
-      h('p.caption', 'Give cues a Timecode time in their Triggers tab. Cues start when timecode runs through their time; jumping past a time starts nothing.')),
+      h('p.caption', 'Give cues a Timecode time in their Triggers tab. Cues start when timecode runs through their time; jumping past a time starts nothing. To send timecode, use a Timecode cue.')),
     'Done', () => {
-      edit((s) => { const x = s.lists.find((k) => k.id === listId); if (x) x.timecode = { enabled: on.checked, fps: Number(fps.value), onStop: stop.value as 'continue' }; });
+      edit((s) => { const x = s.lists.find((k) => k.id === listId); if (x) x.timecode = { enabled: on.checked, fps: Number(fps.value), onStop: stop.value as 'continue', source: source.value as 'mtc', ltcDevice: dev.value, ltcChannel: Math.max(1, Math.round(Number(chan.value) || 1)) }; });
     });
 }
 
