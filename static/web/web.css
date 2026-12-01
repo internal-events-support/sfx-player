@@ -1,0 +1,13 @@
+/* The browser copy of the app: the same interface, plus what only a browser needs. */
+.web-lost { position: fixed; left: 50%; top: 56px; transform: translateX(-50%); z-index: 3000; padding: 8px 16px; border-radius: var(--r-pill); background: var(--red-btn); color: #fff; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.web .topbar { padding-right: 12px; }
+.sheet.web-files { width: min(560px, 92vw); text-align: left; }
+.web-files h3 { margin-bottom: 10px; }
+.wf-roots { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.wf-path { font: var(--fs-xs) var(--mono); color: var(--text-2); margin-bottom: 6px; overflow-wrap: anywhere; }
+.wf-list { height: min(50vh, 420px); overflow-y: auto; background: var(--field); border-radius: var(--r-md); padding: 4px; margin-bottom: 14px; }
+.wf-row { padding: 6px 8px; border-radius: var(--r-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.wf-row:hover { background: rgba(255,255,255,.06); }
+.wf-row.on { background: var(--blue); color: #fff; }
+.wf-row.dir { color: var(--text); }
+.wf-empty { padding: 20px; color: var(--text-3); text-align: center; }

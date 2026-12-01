@@ -2,7 +2,9 @@
 // the show's state for them. Commands are paths like ['go'], ['cue', '5', 'start'] or ['playhead', 'next'].
 import { cueById, cueLabel, displayName, fmtTime, walk, type Cue, type CueList } from '../shared/types';
 import * as P from './engine/player';
-import { activeList, flat, on, save, select, setCue, setList, store } from './store';
+import { activeList, applyRemoteShow, flat, on, save, select, setCue, setList, store } from './store';
+import { markEditFrom } from './mirror';
+import type { Show } from '../shared/types';
 
 const cueJson = (c: Cue) => ({ number: c.number, name: displayName(c, store.show), id: c.id, type: c.type });
 
@@ -72,6 +74,9 @@ async function cueCommand(cs: Cue[], verb: string, rest: string[], args: unknown
     case 'panicintime': cs.forEach((c) => P.stop(c, num(arg, 'panicInTime'))); return;
     case 'pause': case 'hardpause': cs.forEach(P.pauseCue); return;
     case 'resume': cs.forEach(P.resumeCue); return;
+    case 'release': cs.forEach(P.release); return;
+    case 'auditionstart': cs.forEach((c) => P.start(c, { audition: true })); return;
+    case 'unload': cs.forEach(P.clearLoadTime); return;
     case 'togglepause': cs.forEach(P.togglePause); return;
     case 'load': cs.forEach((c) => (arg === undefined ? void P.load(c) : P.loadToTime(c, num(arg, 'load')))); return;
     case 'loadat': cs.forEach((c) => P.loadToTime(c, num(arg, 'loadAt'))); return;
@@ -142,6 +147,18 @@ export async function command(path: string[], args: unknown[]): Promise<unknown>
       return;
     }
     case 'audition-go': case 'auditiongo': P.go(undefined, { audition: true }); return;
+    // From the browser copies of the app.
+    case 'golist': { const l = store.show.lists.find((x) => x.id === args[0]); if (l) P.go(l, { audition: !!args[1] }); return; }
+    case 'playheadend': if (rest[0]) P.setPlayhead(rest[0], ''); return;
+    case 'edit': {
+      const m = args[0] as { show: Show; from: string } | undefined;
+      if (!m?.show?.lists) throw new Error('No show in the edit');
+      markEditFrom(m.from);
+      applyRemoteShow(m.show);
+      // Trims and levels changed elsewhere take effect on what's playing.
+      for (const r of P.runs.values()) { const c = store.show.lists.flatMap((l) => [...walk(l.cues)]).find((k) => k.id === r.cue.id); if (c) { r.cue = c; P.liveTrim(c); } }
+      return;
+    }
     case 'stop': case 'hardstop': P.stopAll(); return;
     case 'panic': if (args[0] !== undefined) P.panicIn(num(args[0], 'panic')); else P.panic(); return;
     case 'pause': P.pauseAll(); return;

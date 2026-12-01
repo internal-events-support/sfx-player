@@ -29,6 +29,8 @@ interface Hooks {
   showName: () => string;
   log: (text: string, bad?: boolean) => void;
   staticDir: string;
+  /** App-level requests from the browser copy of the app (updates, remote settings, browsing for files). */
+  app: (path: string[], args: unknown[], local: boolean) => Promise<unknown>;
 }
 
 const isLocal = (addr: string | undefined) => !!addr && (addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1');
@@ -48,6 +50,9 @@ export class Remote {
   private replyPorts = new Map<string, number>();
   /** OSC clients listening for events (/listen). */
   private listeners = new Map<string, { send: (b: Buffer) => void; seen: number; tcp: boolean }>();
+  /** The browser copy of the app: the latest show, live state and media info, and the browsers following them. */
+  private mirror = { show: '', live: '', media: new Map<string, string>() };
+  private mirrorSse = new Set<http.ServerResponse>();
 
   constructor(private h: Hooks) {}
 
@@ -95,6 +100,8 @@ export class Remote {
   stop(): void {
     for (const r of this.sse) r.end();
     this.sse.clear();
+    for (const r of this.mirrorSse) r.end();
+    this.mirrorSse.clear();
     this.http?.close();
     this.http = null;
     try { this.udp?.close(); } catch { /* closed */ }
@@ -103,6 +110,14 @@ export class Remote {
     this.tcp = null;
     this.authed.clear();
     this.listeners.clear();
+  }
+
+  /** From the app's window, for the browser copies: 'show' (the whole show), 'live' (what's playing), 'media', 'log', 'update'. */
+  mirrorPublish(type: string, json: string, key = ''): void {
+    if (type === 'show') this.mirror.show = json;
+    else if (type === 'live') this.mirror.live = json;
+    else if (type === 'media') this.mirror.media.set(key, json);
+    for (const r of this.mirrorSse) r.write(`event: ${type}\ndata: ${json}\n\n`);
   }
 
   /** The window's latest state, for /api/state and the event stream. */
@@ -134,13 +149,23 @@ export class Remote {
       res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(body));
     };
-    // The phone remote's files.
+    // Pages: the app itself at /, the simple phone remote at /remote.
     if (!url.pathname.startsWith('/api/')) {
-      const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      const full = path.join(this.h.staticDir, 'remote', file);
-      const tokens = url.pathname === '/css/tokens.css' ? path.join(this.h.staticDir, 'css', 'tokens.css') : '';
-      const target = tokens || full;
-      if (!tokens && !full.startsWith(path.join(this.h.staticDir, 'remote'))) return json(404, { error: 'Not found' });
+      const st = this.h.staticDir;
+      const dist = path.join(st, '..', 'dist');
+      const p = url.pathname;
+      const routes: [RegExp, (m: RegExpExecArray) => string][] = [
+        [/^\/$/, () => path.join(st, 'web', 'index.html')],
+        [/^\/remote\/?$/, () => path.join(st, 'remote', 'index.html')],
+        [/^\/(remote\.(?:js|css))$/, (m) => path.join(st, 'remote', m[1])],
+        [/^\/css\/([\w-]+\.css)$/, (m) => path.join(st, 'css', m[1])],
+        [/^\/web\/([\w-]+\.css)$/, (m) => path.join(st, 'web', m[1])],
+        [/^\/ui\/app\.js$/, () => path.join(dist, 'ui', 'app.js')],
+        [/^\/web\/bridge\.js$/, () => path.join(dist, 'web', 'bridge.js')],
+      ];
+      let target = '';
+      for (const [re, fn] of routes) { const m = re.exec(p); if (m) { target = fn(m); break; } }
+      if (!target) return json(404, { error: 'Not found' });
       fs.readFile(target, (err, data) => {
         if (err) return json(404, { error: 'Not found' });
         res.writeHead(200, { 'Content-Type': MIME[path.extname(target)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
@@ -153,6 +178,17 @@ export class Remote {
     if (origin && origin !== `http://${req.headers.host}`) return json(403, { error: 'Not allowed from another web page' });
     if (!this.passcodeOk(req, url)) return json(401, { error: 'Passcode needed' });
     const parts = url.pathname.slice(5).split('/').filter(Boolean).map(decodeURIComponent);
+    if (parts[0] === 'mirror') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+      res.write(`event: hello\ndata: ${JSON.stringify({ local: isLocal(req.socket.remoteAddress) })}\n\n`);
+      for (const m of this.mirror.media.values()) res.write(`event: media\ndata: ${m}\n\n`);
+      if (this.mirror.show) res.write(`event: show\ndata: ${this.mirror.show}\n\n`);
+      if (this.mirror.live) res.write(`event: live\ndata: ${this.mirror.live}\n\n`);
+      this.mirrorSse.add(res);
+      const ping = setInterval(() => res.write(': ping\n\n'), 15_000);
+      req.on('close', () => { clearInterval(ping); this.mirrorSse.delete(res); });
+      return;
+    }
     if (parts[0] === 'state') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(this.state); return; }
     if (parts[0] === 'events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -169,7 +205,7 @@ export class Remote {
     }
     for (const [k, v] of url.searchParams) if (k !== 'code') args.push(v === '' ? k : v);
     try {
-      const value = await this.h.command(parts, args);
+      const value = parts[0] === 'app' ? await this.h.app(parts.slice(1), args, isLocal(req.socket.remoteAddress)) : await this.h.command(parts, args);
       json(200, { ok: true, value: value ?? null });
     } catch (e) {
       json(400, { error: (e as Error).message });

@@ -47,15 +47,17 @@
 .cue-tools .tool .ico { width: 14px; height: 14px; }
 
 /* cue list */
-.cuelist { flex: 1; min-height: 0; display: flex; flex-direction: column; --row: 34px; }
+.cuelist { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; --row: 34px; container-type: inline-size; overflow: hidden;
+  /* Columns after the name: target, pre-wait, duration, post-wait, continue. Narrow lists drop some (below). */
+  --c-num: 64px; --c-tail: minmax(80px, 180px) 84px 84px 84px 28px; }
 .cuelist[data-size="small"] { --row: 26px; }
 .cuelist[data-size="large"] { --row: 46px; font-size: 15px; }
 .cuelist.show-mode { --row: 46px; font-size: 16px; }
 .cuelist.drop { box-shadow: inset 0 0 0 2px var(--blue); }
 .cl-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 40px; }
-.cl-row { position: relative; display: grid; grid-template-columns: 6px 26px 26px 64px minmax(120px, 1fr) minmax(80px, 180px) 84px 84px 84px 28px; align-items: center; height: var(--row); border-bottom: 1px solid var(--sep); white-space: nowrap; }
+.cl-row { position: relative; display: grid; grid-template-columns: 6px 26px 26px var(--c-num) minmax(100px, 1fr) var(--c-tail); align-items: center; height: var(--row); border-bottom: 1px solid var(--sep); white-space: nowrap; }
 .cl-row > span { overflow: hidden; text-overflow: ellipsis; padding: 0 6px; position: relative; }
-.cl-head { height: 26px; flex: none; background: var(--panel-2); font-size: var(--fs-xs); color: var(--text-2); grid-template-columns: 32px 26px 64px minmax(120px, 1fr) minmax(80px, 180px) 84px 84px 84px 28px; }
+.cl-head { height: 26px; flex: none; background: var(--panel-2); font-size: var(--fs-xs); color: var(--text-2); grid-template-columns: 32px 26px var(--c-num) minmax(100px, 1fr) var(--c-tail); }
 .cl-head .c-status { grid-column: 1; }
 .c-stripe { align-self: stretch; padding: 0 !important; }
 .c-status { display: grid; place-items: center; height: 100%; color: var(--green); }
@@ -229,3 +231,45 @@ body[data-mode="show"] .cart-cell:not(.empty):active { filter: brightness(1.35);
 .statusbar .tc { color: var(--green); }
 .statusbar .tc.stopped { color: var(--text-3); }
 .ts-row select.s-field { height: 24px; }
+
+/* ---------- groups: what is inside what ---------- */
+.cl-row.grp { background: color-mix(in srgb, var(--grp) 11%, transparent); }
+.cl-row.grp .c-name .nm { font-weight: 700; }
+.cl-row.child { background: color-mix(in srgb, var(--grp) 5%, transparent); }
+.cl-row.grp + .cl-row.child, .cl-row.child + .cl-row.child { border-top-color: transparent; }
+.c-name { position: relative; overflow: visible !important; }
+.c-name .rail { position: absolute; top: -1px; bottom: -1px; width: 3px; border-radius: 1px; pointer-events: none; }
+.c-name .rail.end { bottom: 50%; border-radius: 0 0 2px 2px; }
+.c-name .rail.start { top: 50%; bottom: -1px; }
+.c-name .rail.end::after { content: ""; position: absolute; left: 0; bottom: 0; width: 9px; height: 3px; background: inherit; border-radius: 0 2px 2px 0; }
+.grp-badge { flex: none; margin-left: 8px; padding: 0 6px; border: 1px solid; border-radius: var(--r-pill); font-size: var(--fs-xxs); font-weight: 600; line-height: 16px; opacity: .9; }
+.cl-row.selected.grp, .cl-row.selected.child { background: rgba(71,147,241,.28) !important; }
+.c-name .nm { min-width: 0; }
+.cl-row:not(.cl-head) .c-name { align-self: stretch; display: flex; align-items: center; }
+
+/* Narrow windows: the cue list drops columns rather than spilling under the inspector. */
+.cl-body { overflow-x: hidden; }
+@container (max-width: 860px) {
+  .cuelist { --c-tail: 84px 84px 84px 28px; }
+  .cuelist .c-target { display: none; }
+}
+@container (max-width: 660px) {
+  .cuelist { --c-tail: 84px 28px; --c-num: 48px; }
+  .cuelist .c-pre, .cuelist .c-post { display: none; }
+}
+@container (max-width: 420px) {
+  .cuelist { --c-tail: 76px; }
+  .cuelist .c-cont { display: none; }
+}
+.list-col { overflow: hidden; container-type: inline-size; }
+.masthead { min-width: 0; }
+.mast-row { min-width: 0; }
+@container (max-width: 640px) { .go-btn { width: 110px; } .mast-actions .btn span:not(.ico) { display: none; } .mast-actions .btn { width: 40px; padding: 0; } }
+/* Sidebar and inspector give way a little in smaller windows, so the cue list keeps room. */
+.app #app { --sidebar-w: clamp(200px, 18vw, 268px); }
+.inspector { width: clamp(320px, 30vw, 440px); }
+.mast-row { flex-wrap: wrap; row-gap: 8px; }
+.standby { min-width: 160px; }
+/* A selected row is just highlighted: the playhead marker only shows on a row that isn't selected. */
+.cl-row.playhead.selected { box-shadow: none; }
+.cl-row.playhead.selected .c-status::before { display: none; }

@@ -15,11 +15,17 @@ Cues are named by their **number**, or by their name if no cue has that number. 
 | `active` | Every cue that's playing |
 | `*` | Every cue |
 
-## Phone remote
+## In a browser
 
-Open `http://<this PC's address>:8140` in a browser on a phone or tablet. Settings → Remote control lists the addresses.
+Open `http://<this PC's address>:8140` in a browser on another computer, tablet or phone. Settings → Remote control lists the addresses.
 
-The remote has:
+- **The whole app:** the same screens and options as the app's own window. Editing and running the show from there both work.
+- **Audio stays on this PC:** the show PC plays everything; the browser follows it and sends it what you do.
+- **Edits:** they're saved to the show on this PC, one undo step each, and every open copy sees them. Each browser has its own selection and its own list on screen.
+- **Adding audio:** the browser picks files from this PC's Music, Desktop, Documents and Downloads folders and the folders inside them.
+- **Only on the show PC:** opening and making shows, finding missing audio, and changing who can connect.
+
+For a simpler page made for phones, open `/remote` instead. It has:
 - GO, with the standby cue and its notes.
 - Playhead up and down, Pause all / Resume all, and Panic.
 - A Playing list with pause and stop buttons.

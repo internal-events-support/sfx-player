@@ -4,6 +4,7 @@ import { walk, type Cue, type CueList, type MidiAction, type MidiTrigger } from 
 import { emit, log, store } from '../store';
 import { command } from '../remote';
 import { alwaysAudition, release, runs, start, stop, pauseCue, type Run } from './player';
+import { onMirror, WEB } from '../web';
 
 function allCues(): Cue[] {
   const out: Cue[] = [];
@@ -194,7 +195,7 @@ export function parseTc(text: string, rate = 25): number | null {
 }
 
 // Timecode that stops (no frame for a second) does what each list says.
-setInterval(() => {
+if (!WEB) setInterval(() => {
   if (!tc.running || performance.now() - lastTcAt < 1000) return;
   tc.running = false;
   log(`Timecode stopped at ${tc.text}`);
@@ -218,7 +219,7 @@ export function listFollowsTimecode(l: CueList | undefined): boolean {
 
 // ---- wall clock -------------------------------------------------------------------------------------------
 let lastClock = Date.now();
-setInterval(() => {
+if (!WEB) setInterval(() => {
   const now = Date.now();
   const from = lastClock;
   lastClock = now;
@@ -242,6 +243,7 @@ setInterval(() => {
 
 /** Listen to every MIDI input (including ones plugged in later). */
 export async function initMidi(): Promise<void> {
+  if (WEB) return; // MIDI is the show PC's
   if (!navigator.requestMIDIAccess) { midiError = 'MIDI isn’t available'; return; }
   try {
     const access = await navigator.requestMIDIAccess({ sysex: true });
@@ -276,4 +278,13 @@ export function describeMidi(t: MidiTrigger | null | undefined): string {
   if (t.kind === 'pc') return `Program ${t.num}, ${ch}`;
   if (t.kind === 'cc') return `CC ${t.num}${t.value === null ? '' : ` = ${t.value}`}, ${ch}`;
   return `Note ${t.num}${t.value === null ? '' : ` velocity ${t.value}`}, ${ch}`;
+}
+
+if (WEB) {
+  onMirror('live', (d) => {
+    const m = d as { midiInputs: string[]; midiProblem: string; tc: TcState };
+    midiInputs = m.midiInputs;
+    midiError = m.midiProblem;
+    Object.assign(tc, m.tc);
+  });
 }

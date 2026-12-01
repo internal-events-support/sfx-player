@@ -178,7 +178,7 @@ export function cueList(): HTMLElement {
   const body = h('div.cl-body');
   const head = h('div.cl-row.cl-head',
     h('span.c-status'), h('span.c-type'), h('span.c-num', 'Number'), h('span.c-name', 'Name'), h('span.c-target', 'Target'),
-    h('span.c-time', 'Pre-wait'), h('span.c-time', 'Duration'), h('span.c-time', 'Post-wait'), h('span.c-cont'));
+    h('span.c-time.c-pre', 'Pre-wait'), h('span.c-time.c-dur', 'Duration'), h('span.c-time.c-post', 'Post-wait'), h('span.c-cont'));
   const wrap = h('div.cuelist', head, body);
 
   const render = () => {
@@ -189,10 +189,10 @@ export function cueList(): HTMLElement {
     wrap.classList.toggle('is-cart', isCart(list));
     if (isCart(list)) { body.append(cartGrid(list)); tickRows(); return; }
     const ph = playhead(list);
-    const items = flat(list);
+    const items = withGroups(list);
     wrap.dataset.size = store.show.settings.rowSize;
     wrap.classList.toggle('show-mode', store.mode === 'show');
-    for (const { cue, depth } of items) body.append(row(cue, depth, cue.id === ph));
+    for (const it of items) body.append(row(it.cue, it.depth, it.cue.id === ph, it));
     if (!items.length) body.append(h('div.cl-empty', store.mode === 'edit' ? 'Drop audio files here, or add a cue from the toolbar.' : 'This list is empty.'));
     tickRows();
   };
@@ -250,30 +250,82 @@ function durationOf(c: Cue): number | null {
   return null;
 }
 
-function row(c: Cue, depth: number, isHead: boolean): HTMLElement {
+// ---- groups: coloured rails show what's inside each group -------------------------------------------------
+/** Each group mode's colour, used for its badge, its rail and the tint of the cues in it. */
+export const GROUP_COLOR: Record<string, string> = { timeline: '#30d158', playlist: '#ff9f0a', startFirst: '#4793f1', enter: '#40c8e0' };
+const GROUP_LABEL: Record<string, string> = { timeline: 'Timeline', playlist: 'Playlist', startFirst: 'Start first', enter: 'Step through' };
+const INDENT = 18;
+
+interface Item {
+  cue: Cue;
+  depth: number;
+  /** Groups this cue is inside, outermost first. */
+  groups: Cue[];
+  /** Groups whose last visible row this is (their rail ends here). */
+  ends: Set<string>;
+}
+
+/** The list as rows, knowing which groups each row is in. */
+function withGroups(list: CueList): Item[] {
+  const out: Item[] = [];
+  const go = (arr: Cue[], groups: Cue[]) => {
+    for (const c of arr) {
+      out.push({ cue: c, depth: groups.length, groups, ends: new Set() });
+      if (c.children && !c.collapsed) go(c.children, [...groups, c]);
+    }
+  };
+  go(list.cues, []);
+  const last = new Map<string, number>();
+  out.forEach((it, i) => it.groups.forEach((g) => last.set(g.id, i)));
+  for (const [id, i] of last) out[i].ends.add(id);
+  return out;
+}
+
+function groupRails(it: Item, el: HTMLElement): void {
+  const c = it.cue;
+  // One rail per group this row is inside; it stops halfway down the group's last row.
+  it.groups.forEach((g, i) => {
+    const rail = h('span.rail', { style: `left:${i * INDENT + 7}px;background:${GROUP_COLOR[g.mode ?? 'timeline']}` });
+    if (it.ends.has(g.id)) rail.classList.add('end');
+    el.append(rail);
+  });
+  // An open group starts its own rail halfway down its row.
+  if (c.type === 'group' && !c.collapsed && c.children?.length) {
+    el.append(h('span.rail.start', { style: `left:${it.depth * INDENT + 7}px;background:${GROUP_COLOR[c.mode ?? 'timeline']}` }));
+  }
+}
+
+function row(c: Cue, depth: number, isHead: boolean, it?: Item): HTMLElement {
   const color = COLORS.find((x) => x.value === c.color)?.css;
   const status = h('span.c-status');
   const num = h('span.c-num', c.number);
-  const nm = h('span.c-name', { style: `padding-left:${depth * 18}px` });
+  const nm = h('span.c-name', { style: `padding-left:${depth * INDENT + (depth ? 6 : 0)}px` });
+  if (it) groupRails(it, nm);
   if (c.children) {
     const tw = h('button.twisty', { type: 'button' }, icon(c.collapsed ? 'chevronRight' : 'chevronDown')) as HTMLButtonElement;
     tw.addEventListener('click', (e) => { e.stopPropagation(); edit((s) => { const g = cueById(s, c.id); if (g) g.collapsed = !g.collapsed; }, { undo: false }); });
     nm.append(tw);
   }
   nm.append(h('span.nm', displayName(c, store.show)));
+  if (c.type === 'group') {
+    const col = GROUP_COLOR[c.mode ?? 'timeline'];
+    const n = c.children?.length ?? 0;
+    nm.append(h('span.grp-badge', { style: `color:${col};border-color:${col}`, title: `A ${GROUP_LABEL[c.mode ?? 'timeline'].toLowerCase()} group of ${n} cue${n === 1 ? '' : 's'}` },
+      `${GROUP_LABEL[c.mode ?? 'timeline']} · ${n}`));
+  }
   if (!c.name) nm.classList.add('default');
   const d = durationOf(c);
-  const pre = h('span.c-time', c.preWait ? fmtTime(c.preWait) : '');
-  const dur = h('span.c-time', d === null ? '' : fmtTime(d));
-  const post = h('span.c-time', c.continueMode === 'continue' ? fmtTime(c.postWait) : c.continueMode === 'follow' ? h('span.tertiary', d === null ? '' : fmtTime(d)) : '');
+  const pre = h('span.c-time.c-pre', c.preWait ? fmtTime(c.preWait) : '');
+  const dur = h('span.c-time.c-dur', d === null ? '' : fmtTime(d));
+  const post = h('span.c-time.c-post', c.continueMode === 'continue' ? fmtTime(c.postWait) : c.continueMode === 'follow' ? h('span.tertiary', d === null ? '' : fmtTime(d)) : '');
   const bar = h('div.c-bar');
   const r = h('div.cl-row', { draggable: store.mode === 'edit' ? 'true' : undefined, dataset: { id: c.id } },
     bar,
     h('span.c-stripe', { style: color ? `background:${color}` : '' }),
     status, h('span.c-type', { title: TYPE_LABEL[c.type] }, icon(TYPE_ICON[c.type])), num, nm,
     h('span.c-target', targetText(c)), pre, dur, post, continueGlyph(c));
-  if (c.type === 'group') r.classList.add(`grp-${c.mode}`);
-  if (depth) r.classList.add('child');
+  if (c.type === 'group') { r.classList.add('grp', `grp-${c.mode}`); r.style.setProperty('--grp', GROUP_COLOR[c.mode ?? 'timeline']); }
+  if (depth && it) { r.classList.add('child'); r.style.setProperty('--grp', GROUP_COLOR[it.groups[it.groups.length - 1].mode ?? 'timeline']); }
   if (isHead) r.classList.add('playhead');
   if (store.selection.has(c.id)) r.classList.add('selected');
   if (found.includes(c.id)) r.classList.add('found');

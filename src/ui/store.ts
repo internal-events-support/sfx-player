@@ -1,5 +1,6 @@
 // The open show: editing (with undo), selection, the active list, saving and warnings.
 import { cueById, cueLabel, defaultLevels, locate, newCue, newShow, TARGETED, templateOf, uid, upgradeShow, walk, type Cue, type CueList, type CueType, type Show } from '../shared/types';
+import { clientId, onMirror, send, WEB } from './web';
 
 type Ev = 'show' | 'runs' | 'select' | 'list' | 'saved' | 'mode' | 'warnings' | 'log' | 'media';
 const handlers = new Map<Ev, Set<() => void>>();
@@ -60,6 +61,55 @@ export function edit(fn: (s: Show) => void, opts: { undo?: boolean } = {}): void
   setDirty(true);
   check();
   emit('show');
+  if (WEB) sendShow();
+}
+
+// ---- browser copies: the show comes from the app, and edits go back to it ----------------------------------
+let sendTimer = 0;
+function sendShow(): void {
+  clearTimeout(sendTimer);
+  sendTimer = window.setTimeout(() => send(['edit'], [{ show: store.show, from: clientId }]), 120);
+}
+if (WEB) {
+  onMirror('show', (d) => {
+    const m = d as { show: Show; name: string; dir: string | null; dirty: boolean; from: string };
+    store.name = m.name;
+    store.dir = m.dir;
+    store.dirty = m.dirty;
+    // Our own edit coming back: we already have it (and may have edited again since).
+    if (m.from === clientId && store.show.lists.length) { emit('saved'); return; }
+    store.show = upgradeShow(m.show);
+    if (!store.show.lists.some((l) => l.id === store.list)) store.list = store.show.lists[0]?.id ?? '';
+    for (const id of [...store.selection]) if (!cueById(store.show, id)) store.selection.delete(id);
+    emit('show');
+    emit('list');
+    emit('saved');
+  });
+  onMirror('live', (d) => {
+    const m = d as { warnings: [string, string][]; missing: string[]; dirty: boolean; name: string };
+    const w = JSON.stringify(m.warnings);
+    if (w !== JSON.stringify([...store.warnings.entries()])) { store.warnings = new Map(m.warnings); store.missing = new Set(m.missing); emit('warnings'); }
+    if (store.dirty !== m.dirty) { store.dirty = m.dirty; emit('saved'); }
+  });
+  onMirror('media', (d) => {
+    const m = d as { path: string; info: { channels: number; duration: number; sampleRate: number; peaks: number[] } };
+    store.media.set(m.path, { ...m.info, peaks: Float32Array.from(m.info.peaks) });
+    emit('media');
+  });
+}
+
+/** In the app's window: a browser copy changed the show. One undo step, like any other edit. */
+export function applyRemoteShow(show: Show): void {
+  undoStack.push(JSON.stringify(store.show));
+  redoStack.length = 0;
+  store.show = upgradeShow(show);
+  for (const id of [...store.selection]) if (!cueById(store.show, id)) store.selection.delete(id);
+  if (!store.show.lists.some((l) => l.id === store.list)) store.list = store.show.lists[0].id;
+  setDirty(true);
+  check();
+  emit('show');
+  emit('list');
+  for (const l of store.show.lists) for (const c of walk(l.cues)) if (c.type === 'audio' && c.file && !store.media.has(absPath(c.file))) void loadMedia(c);
 }
 /** Group several edit() calls into one undo step. */
 export function batch(fn: () => void): void {
@@ -76,6 +126,7 @@ function restore(json: string): void {
   check();
   emit('show');
   emit('select');
+  if (WEB) sendShow();
 }
 export function undo(): void {
   const s = undoStack.pop();
@@ -358,7 +409,7 @@ export function setMediaLoader(fn: typeof mediaLoader): void {
   mediaLoader = fn;
 }
 export async function loadMedia(c: Cue): Promise<void> {
-  if (!c.file) return;
+  if (!c.file || WEB) return; // a browser copy gets media info from the app
   const info = await mediaLoader(c);
   if (!info) return;
   store.media.set(absPath(c.file), info);
@@ -395,6 +446,7 @@ export function setDeviceCheck(fn: typeof deviceOk): void {
   deviceOk = fn;
 }
 export function check(): void {
+  if (WEB) { emit('warnings'); return; } // a browser copy shows the app's problems
   const w = new Map<string, string>();
   const s = store.show;
   for (const l of s.lists) {
@@ -423,6 +475,7 @@ export function check(): void {
 }
 
 export async function checkFiles(): Promise<void> {
+  if (WEB) return;
   const files = new Set<string>();
   for (const l of store.show.lists) for (const c of walk(l.cues)) if (c.file) files.add(absPath(c.file));
   const list = [...files];
@@ -438,6 +491,7 @@ async function loadAll(): Promise<void> {
 }
 
 export async function newShowFile(): Promise<void> {
+  if (WEB) { log('New shows are made on the show PC', true); return; }
   if (!(await okToDiscard())) return;
   store.show = newShow();
   store.dir = null;
@@ -447,6 +501,7 @@ export async function newShowFile(): Promise<void> {
 }
 
 export async function openShow(): Promise<void> {
+  if (WEB) { log('Shows are opened on the show PC', true); return; }
   if (!(await okToDiscard())) return;
   const r = await window.ap.open();
   if (!r) return;
@@ -490,6 +545,7 @@ async function okToDiscard(): Promise<boolean> {
 let saving = false;
 /** Save; the first save makes the show folder and copies the audio into it. */
 export async function save(as = false): Promise<boolean> {
+  if (WEB) { send(['save']); return true; }
   if (saving) return false;
   saving = true;
   try {
@@ -535,7 +591,7 @@ export async function save(as = false): Promise<boolean> {
 
 /** Autosave every 30 s once the show has a folder. */
 setInterval(() => {
-  if (store.dirty && store.dir && store.show.settings.autosave) void save();
+  if (!WEB && store.dirty && store.dir && store.show.settings.autosave) void save();
 }, 30_000);
 
 window.ap.onSaveAndClose(async () => {
@@ -654,6 +710,7 @@ export function search(q: string): Cue[] {
 
 /** Look for missing audio files (by name) in a folder and its subfolders; returns how many were found. */
 export async function relinkMissing(): Promise<{ found: number; missing: number } | null> {
+  if (WEB) { log('Find missing audio on the show PC', true); return null; }
   const dir = await window.ap.pickFolder();
   if (!dir) return null;
   const want = [...store.missing];

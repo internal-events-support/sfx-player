@@ -7,6 +7,8 @@ import * as triggersApi from './engine/triggers';
 import { alwaysAudition, go, load, panic, panicCues, pauseAll, playhead, preview, refreshDevices, resumeAll, setAlwaysAudition, setPlayhead, start as startCue, syncPatches, togglePause } from './engine/player';
 import { hotkeyDown, hotkeyUp, initMidi } from './engine/triggers';
 import { startRemote } from './remote';
+import { startMirror } from './mirror';
+import { onWebProblem, WEB } from './web';
 import { pastePropertiesSheet, renumberSheet } from './views/tools';
 import type { UpdateState } from '../shared/types';
 import { confirmSheet, h, icon, segmented } from './kit';
@@ -262,8 +264,15 @@ function start(): void {
   document.body.append(toasts);
   document.addEventListener('keydown', keys);
   document.addEventListener('keyup', hotkeyUp);
-  void initMidi();
-  startRemote();
+  // The app's window plays the show and publishes it; a browser copy follows it.
+  if (!WEB) {
+    void initMidi();
+    startRemote();
+    startMirror();
+  } else {
+    document.body.classList.add('web');
+    onWebProblem((t) => { toast(t); storeApi.log(t, true); });
+  }
   // Dropped files outside the list shouldn't navigate the window away.
   document.addEventListener('dragover', (e) => e.preventDefault());
   document.addEventListener('drop', (e) => e.preventDefault());

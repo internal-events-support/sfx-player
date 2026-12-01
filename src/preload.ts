@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('ap', {
   remoteReply: (id: number, value: unknown, error: string | null) => ipcRenderer.send('ap:remoteReply', id, value, error),
   remoteState: (json: string, name: string) => ipcRenderer.send('ap:remoteState', json, name),
   remoteEvent: (name: string, cue?: unknown) => ipcRenderer.send('ap:remoteEvent', name, cue),
+  mirror: (type: string, json: string, key?: string) => ipcRenderer.send('ap:mirror', type, json, key),
   remotePrefs: () => ipcRenderer.invoke('ap:remotePrefs'),
   setRemotePrefs: (p: unknown) => ipcRenderer.invoke('ap:setRemotePrefs', p),
   findFiles: (dir: string, names: string[]) => ipcRenderer.invoke('ap:findFiles', dir, names),

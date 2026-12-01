@@ -44,7 +44,50 @@ const remote = new Remote({
   showName: () => showName,
   log: (t, bad) => win?.webContents.send('ap:log', t, !!bad),
   staticDir: path.join(__dirname, '../../static'),
+  app: (p, args, local) => appRequest(p, args, local),
 });
+
+/** What the browser copy of the app asks the main process for. */
+async function appRequest(p: string[], args: unknown[], local: boolean): Promise<unknown> {
+  const [what, sub] = p;
+  if (what === 'update') {
+    if (sub === 'check') return updater.check();
+    if (sub === 'install') { updateNow = true; win?.close(); return null; }
+    if (sub === 'auto') { prefs.autoUpdate = !!args[0]; savePrefs(); }
+    if (sub === 'page') { void shell.openExternal(updater.state().ready ? `${RELEASES}/tag/v${updater.state().ready}` : `${RELEASES}/latest`); return null; }
+    return { ...updater.state(), auto: prefs.autoUpdate };
+  }
+  if (what === 'remote') {
+    if (sub === 'set') {
+      // Only this PC may change who can connect.
+      if (!local) throw new Error('Remote control settings can only be changed on the show PC');
+      prefs.remote = { ...prefs.remote, ...(args[0] as Partial<RemotePrefs>) };
+      savePrefs();
+      remote.apply(prefs.remote);
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    return { prefs: { ...prefs.remote, passcode: local ? prefs.remote.passcode : prefs.remote.passcode ? '••••' : '' }, status: remote.status() };
+  }
+  if (what === 'browse') return browse(String(args[0] ?? ''));
+  throw new Error(`Unknown request: ${p.join('/')}`);
+}
+
+/** Folders and audio files under a folder on this PC, for choosing audio from a browser. */
+async function browse(dir: string): Promise<{ dir: string; parent: string | null; dirs: string[]; files: string[]; roots: string[] }> {
+  const roots = [app.getPath('music'), app.getPath('desktop'), app.getPath('documents'), app.getPath('downloads')];
+  const d = dir || roots[0];
+  const entries = await fs.promises.readdir(d, { withFileTypes: true });
+  const audio = new RegExp(`\\.(${AUDIO.join('|')})$`, 'i');
+  const parent = path.dirname(d) === d ? null : path.dirname(d);
+  return {
+    dir: d,
+    parent,
+    dirs: entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('$')).map((e) => e.name).sort((a, b) => a.localeCompare(b)),
+    files: entries.filter((e) => e.isFile() && audio.test(e.name)).map((e) => e.name).sort((a, b) => a.localeCompare(b)),
+    roots,
+  };
+}
+ipcMain.on('ap:mirror', (_e, type: string, json: string, key?: string) => remote.mirrorPublish(type, json, key));
 ipcMain.on('ap:remoteReply', (_e, id: number, value: unknown, error: string | null) => {
   const w = waiting.get(id);
   if (!w) return;
@@ -204,7 +247,7 @@ else {
     updater = new Updater({
       automatic: () => prefs.autoUpdate,
       busy: () => busy,
-      changed: (st) => win?.webContents.send('ap:updateState', { ...st, auto: prefs.autoUpdate }),
+      changed: (st) => { win?.webContents.send('ap:updateState', { ...st, auto: prefs.autoUpdate }); remote.mirrorPublish('update', JSON.stringify({ ...st, auto: prefs.autoUpdate })); },
       log: (dir, t) => win?.webContents.send('ap:log', t, dir === 'err'),
     });
     updater.start();

@@ -3,6 +3,7 @@
 import { cueById, cueLabel, locate, walk, type Cue, type CueList, type Patch } from '../../shared/types';
 import { absPath, audioDuration, emit, log, setDeviceCheck, setMediaLoader, store, type MediaInfo } from '../store';
 import { decode, isDecoded, PatchOut, peaks, Voice } from './audio';
+import { onMirror, send, WEB } from '../web';
 
 // ---- output patches ---------------------------------------------------------------------------------------
 const outs = new Map<string, PatchOut>();
@@ -10,6 +11,7 @@ const settings = () => store.show.settings;
 
 /** The live output for a patch, (re)opened when its device or size changes. */
 export function patchOut(p: Patch): PatchOut | null {
+  if (WEB) return null;
   let o = outs.get(p.id);
   if (o && o.device !== p.device) {
     o.close();
@@ -31,6 +33,7 @@ export function patchOut(p: Patch): PatchOut | null {
 }
 /** Apply patch edits (routing, levels, outputs) to the open outputs. */
 export function syncPatches(): void {
+  if (WEB) return;
   for (const p of store.show.patches) {
     const o = patchOut(p);
     if (o) { o.patch = p; o.build(); }
@@ -38,11 +41,14 @@ export function syncPatches(): void {
   for (const [id, o] of outs) if (!store.show.patches.some((p) => p.id === id)) { o.close(); outs.delete(id); }
 }
 export function deviceChannels(p: Patch): number {
+  if (WEB) return webChannels[p.id] ?? 2;
   return patchOut(p)?.channels ?? 2;
 }
+let webChannels: Record<string, number> = {};
 
 let devices: MediaDeviceInfo[] = [];
 export async function refreshDevices(): Promise<MediaDeviceInfo[]> {
+  if (WEB) return devices;
   try {
     devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
   } catch { devices = []; }
@@ -50,13 +56,13 @@ export async function refreshDevices(): Promise<MediaDeviceInfo[]> {
   return devices;
 }
 export const outputDevices = (): MediaDeviceInfo[] => devices;
-navigator.mediaDevices?.addEventListener('devicechange', () => void refreshDevices().then(() => { syncPatches(); emit('warnings'); }));
-setDeviceCheck((id) => {
+if (!WEB) navigator.mediaDevices?.addEventListener('devicechange', () => void refreshDevices().then(() => { syncPatches(); emit('warnings'); }));
+if (!WEB) setDeviceCheck((id) => {
   const p = store.show.patches.find((x) => x.id === id);
   return !p || !p.device || devices.length === 0 || devices.some((d) => d.deviceId === p.device);
 });
 
-setMediaLoader(async (c: Cue): Promise<MediaInfo | null> => {
+if (!WEB) setMediaLoader(async (c: Cue): Promise<MediaInfo | null> => {
   const p = store.show.patches.find((x) => x.id === c.patch) ?? store.show.patches[0];
   const o = p ? patchOut(p) : null;
   if (!o || !c.file) return null;
@@ -102,6 +108,8 @@ class Timer {
 // ---- runs: one per started cue ----------------------------------------------------------------------------
 export type RunState = 'prewait' | 'running' | 'paused' | 'done';
 export interface Run {
+  /** In a browser copy: the app's figures for this cue, and when they arrived. */
+  web?: { elapsed: number; runElapsed: number; at: number };
   cue: Cue;
   state: RunState;
   paused: boolean;
@@ -151,11 +159,16 @@ function changed(): void {
 
 const now = () => performance.now();
 export function runElapsed(r: Run): number {
+  if (r.web) return r.web.runElapsed + (r.paused ? 0 : (now() - r.web.at) / 1000);
   const t = (r.paused ? r.pauseStart : now()) - r.t0 - r.pausedFor;
   return Math.max(0, t / 1000);
 }
 /** Seconds into the action (after the pre-wait). */
 export function actionElapsed(r: Run): number {
+  if (r.web) {
+    const t = r.web.elapsed + (r.paused || r.state === 'prewait' ? 0 : (now() - r.web.at) / 1000);
+    return Number.isFinite(r.duration) && r.duration > 0 ? Math.min(t, r.duration) : t;
+  }
   if (r.voice) return r.voice.elapsed();
   return Math.max(0, runElapsed(r) - r.cue.preWait);
 }
@@ -174,6 +187,7 @@ export function playhead(list: CueList): string {
   return first;
 }
 export function setPlayhead(listId: string, id: string): void {
+  if (WEB) send(id ? ['cueid', id, 'playhead'] : ['playheadend', listId]);
   heads.set(listId, id);
   emit('show');
   const c = id ? cueById(store.show, id) : null;
@@ -223,6 +237,7 @@ let lastGo = 0;
 /** GO and Preview play through the audition output instead of the show outputs. */
 export let alwaysAudition = false;
 export function setAlwaysAudition(v: boolean): void {
+  if (WEB) send(['alwaysaudition', v ? 'on' : 'off']);
   alwaysAudition = v;
   log(v ? 'Always audition is on' : 'Always audition is off');
   emit('mode');
@@ -230,12 +245,14 @@ export function setAlwaysAudition(v: boolean): void {
 /** A cue loaded to a time starts there when it's next started (Load to time, or a Load cue with a time). */
 const loadedAt = new Map<string, number>();
 export function loadToTime(c: Cue, t: number): void {
+  if (WEB) send(['cueid', c.id, 'loadat'], [t]);
   loadedAt.set(c.id, Math.max(0, t));
   void load(c);
   emit('runs');
 }
 export const loadedTime = (c: Cue): number | undefined => loadedAt.get(c.id);
 export function clearLoadTime(c: Cue): void {
+  if (WEB) send(['cueid', c.id, 'unload']);
   loadedAt.delete(c.id);
   emit('runs');
 }
@@ -274,6 +291,7 @@ export function sequenceLength(c: Cue): number {
 }
 
 export function go(list: CueList = activeListOf(), opts: { audition?: boolean } = {}): void {
+  if (WEB) { lastGo = now(); send(['golist'], [list.id, !!opts.audition || alwaysAudition]); return; }
   const minGo = settings().minGoTime * 1000;
   if (minGo && now() - lastGo < minGo) {
     log('GO ignored: too soon after the last one');
@@ -301,6 +319,7 @@ function activeListOf(): CueList {
 
 /** Play a cue on its own: no pre-wait, no auto-continue, the playhead stays put. */
 export function preview(c: Cue, opts: { audition?: boolean } = {}): void {
+  if (WEB) return send(['cueid', c.id, opts.audition || alwaysAudition ? 'audition' : 'preview']);
   start(c, { noContinue: true, skipPreWait: true, audition: !!opts.audition || alwaysAudition });
 }
 
@@ -316,6 +335,7 @@ interface StartOpts {
 }
 
 export function start(c: Cue, opts: StartOpts = {}): Run | null {
+  if (WEB) { send(['cueid', c.id, opts.audition ? 'auditionstart' : 'start']); return null; }
   const existing = runs.get(c.id);
   if (existing && existing.state !== 'done') {
     if (opts.parent) return existing;
@@ -372,6 +392,7 @@ function secondTrigger(r: Run): void {
 
 /** Let go of a hotkey, MIDI note or cart button: a second trigger, for cues set to use it. */
 export function release(c: Cue): void {
+  if (WEB) return send(['cueid', c.id, 'release']);
   const r = runs.get(c.id);
   if (c.secondOnRelease && r && r.state !== 'done') secondTrigger(r);
 }
@@ -517,6 +538,7 @@ function playAudio(r: Run, opts: StartOpts, offset = 0): void {
 
 /** Load a cue (and the audio in it) so it starts without delay. */
 export async function load(c: Cue): Promise<void> {
+  if (WEB) return send(['cueid', c.id, 'load']);
   for (const k of walk([c])) {
     if (k.type !== 'audio' || !k.file) continue;
     const p = store.show.patches.find((x) => x.id === k.patch);
@@ -639,6 +661,7 @@ function playlistStep(r: Run, i: number, fadeIn: number, offset = 0): void {
 
 /** Move a playlist on to its next (or previous) child. */
 export function playlistSkip(g: Cue, dir: 1 | -1): void {
+  if (WEB) return send(['cueid', g.id, dir > 0 ? 'next' : 'previous']);
   const r = runs.get(g.id);
   if (!r || r.index === undefined || !r.order) return;
   const cur = runs.get(r.order[r.index].id);
@@ -710,6 +733,7 @@ function stopRun(r: Run, fade = 0): void {
 
 /** Stop a cue (a group stops everything in it). */
 export function stop(c: Cue, fade = 0): void {
+  if (WEB) return fade > 0 ? send(['cueid', c.id, 'panicintime'], [fade]) : send(['cueid', c.id, 'stop']);
   for (const k of walk([c])) {
     const r = runs.get(k.id);
     if (r) stopRun(r, fade);
@@ -735,22 +759,27 @@ function resumeRun(r: Run): void {
   changed();
 }
 export function pauseCue(c: Cue): void {
+  if (WEB) return send(['cueid', c.id, 'pause']);
   for (const k of walk([c])) { const r = runs.get(k.id); if (r) pauseRun(r); }
 }
 export function resumeCue(c: Cue): void {
+  if (WEB) return send(['cueid', c.id, 'resume']);
   for (const k of walk([c])) { const r = runs.get(k.id); if (r) resumeRun(r); }
 }
 export function togglePause(c: Cue): void {
+  if (WEB) return send(['cueid', c.id, 'togglepause']);
   const r = runs.get(c.id);
   if (r?.paused) resumeCue(c);
   else pauseCue(c);
 }
 export function pauseAll(): void {
+  if (WEB) return send(['pause']);
   for (const r of runs.values()) pauseRun(r);
   log('Pause all');
   eventHook('pauseAll');
 }
 export function resumeAll(): void {
+  if (WEB) return send(['resume']);
   for (const r of runs.values()) resumeRun(r);
   log('Resume all');
   eventHook('resumeAll');
@@ -761,6 +790,7 @@ export const anyRunning = (): boolean => runs.size > 0;
 let panicUntil = 0;
 /** Fade everything out over the panic time; a second panic during it stops at once. */
 export function panic(): void {
+  if (WEB) return send(['panic']);
   const t = settings().panicTime;
   const hard = now() < panicUntil || t <= 0;
   panicUntil = hard ? 0 : now() + t * 1000;
@@ -771,6 +801,7 @@ export function panic(): void {
 }
 /** Fade everything out over `t` seconds (a remote's panic with its own time). */
 export function panicIn(t: number): void {
+  if (WEB) return send(['panic'], [t]);
   for (const r of [...runs.values()]) if (!r.parent) stopRun(r, Math.max(0, t));
   log(`Panic over ${t} s`);
   eventHook('panicAll');
@@ -778,20 +809,24 @@ export function panicIn(t: number): void {
 }
 /** Leave the loop a playing cue is in (the slice, or the whole cue if no slice loops). */
 export function devampCue(c: Cue): void {
+  if (WEB) return send(['cueid', c.id, 'devamp']);
   const r = runs.get(c.id);
   if (r && devampRun(r, 'slice') === null) devampRun(r, 'cue');
 }
 export function stopAll(): void {
+  if (WEB) return send(['stop']);
   for (const r of [...runs.values()]) stopRun(r, 0);
   changed();
 }
 /** Panic just these cues. */
 export function panicCues(cs: Cue[]): void {
+  if (WEB) { cs.forEach((c) => send(['cueid', c.id, 'panic'])); return; }
   for (const c of cs) stop(c, settings().panicTime);
 }
 
 /** Stop everything and put every list's playhead back on its first cue. */
 export function resetAll(): void {
+  if (WEB) return send(['reset']);
   stopAll();
   heads.clear();
   for (const l of store.show.lists) playhead(l);
@@ -802,10 +837,62 @@ export function resetAll(): void {
 
 /** Live level change on playing voices of a cue (when the inspector changes a level). */
 export function liveLevel(c: Cue, key: string, v: number | null): void {
+  if (WEB) {
+    const [kind, rest] = key.split(':');
+    const [i, o] = kind === 'main' ? [0, 0] : kind === 'in' ? [Number(rest) + 1, 0] : kind === 'out' ? [0, Number(rest) + 1] : rest.split(',').map((x) => Number(x) + 1);
+    return send(['cueid', c.id, 'level', i, o, 'live'], [v === null ? '-inf' : v]);
+  }
   const r = runs.get(c.id);
   r?.voice?.setLevel(key, v);
 }
 export function liveTrim(c: Cue): void {
+  if (WEB) return; // the app applies trims when the edit arrives
   const r = runs.get(c.id);
   if (r?.voice && c.trim) r.voice.setTrim(c.trim.main, c.trim.outputs);
+}
+
+// ---- browser copies: what's playing, from the app ----------------------------------------------------------
+interface LiveRun { id: string; state: RunState; paused: boolean; audition: boolean; elapsed: number; runElapsed: number; duration: number | null; filePos: number | null; index: number | null }
+interface Live {
+  runs: LiveRun[];
+  heads: Record<string, string>;
+  loaded: Record<string, number>;
+  alwaysAudition: boolean;
+  devices: { deviceId: string; label: string }[];
+  channels: Record<string, number>;
+}
+if (WEB) {
+  onMirror('live', (d) => {
+    const m = d as Live;
+    const at = now();
+    const keep = new Set<string>();
+    for (const x of m.runs) {
+      const cue = cueById(store.show, x.id);
+      if (!cue) continue;
+      keep.add(x.id);
+      const dur = x.duration ?? Infinity;
+      const r: Run = runs.get(x.id) ?? {
+        cue, state: x.state, paused: x.paused, t0: 0, pausedFor: 0, pauseStart: 0, actionAt: 0, duration: dur,
+        timers: [], children: new Set(), pendingNext: false, actionDone: false, noContinue: false, audition: x.audition, offset: 0, pre: 0,
+      };
+      Object.assign(r, { cue, state: x.state, paused: x.paused, audition: x.audition, duration: dur, index: x.index ?? undefined, web: { elapsed: x.elapsed, runElapsed: x.runElapsed, at } });
+      // Enough of a voice for the waveform's playing position and the time left.
+      if (cue.type === 'audio') {
+        const pos0 = x.filePos ?? 0;
+        const rate = cue.rate || 1;
+        r.voice = { duration: dur, filePosition: () => pos0 + (r.paused ? 0 : ((now() - at) / 1000) * rate), elapsed: () => actionElapsed(r) } as unknown as Voice;
+      }
+      runs.set(x.id, r);
+    }
+    for (const id of [...runs.keys()]) if (!keep.has(id)) runs.delete(id);
+    heads.clear();
+    for (const [l, id] of Object.entries(m.heads)) heads.set(l, id);
+    loadedAt.clear();
+    for (const [id, t] of Object.entries(m.loaded)) loadedAt.set(id, t);
+    alwaysAudition = m.alwaysAudition;
+    devices = m.devices as unknown as MediaDeviceInfo[];
+    webChannels = m.channels;
+    emit('runs');
+    emit('mode');
+  });
 }
