@@ -132,11 +132,14 @@ TCP uses SLIP framing, as in OSC 1.1.
 | STANDBY+ / STANDBY− | Move the playhead down / up one cue |
 | SEQUENCE+ / SEQUENCE− | Move the playhead down / up one sequence |
 
-**MIDI timecode:** right-click a cue list and choose **Timecode…** to make it follow incoming MTC.
+## Timecode
+
+Right-click a cue list and choose **Timecode…** to make it follow incoming timecode: MIDI timecode (MTC) from a MIDI port, or audio timecode (LTC) on one channel of an audio input.
 - Cues with a **Timecode** time in their Triggers tab start when timecode runs through that time. Jumping past a time starts nothing.
 - You also choose what happens to the cues timecode started when timecode stops for more than a second: keep playing, pause, or stop.
 - The status bar shows the timecode while it arrives.
-- Audio timecode (LTC) isn't supported.
+
+To send LTC, add a **Timecode** cue. It sends from the frame you set, at the frame rate you set, out of one output of a patch, for its duration or until it's stopped. Route it to a spare output, not the PA.
 
 ## Time of day
 

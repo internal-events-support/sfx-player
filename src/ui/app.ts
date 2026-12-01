@@ -132,7 +132,7 @@ function statusBar(): HTMLElement {
   on('show', render);
   on('warnings', render);
   render();
-  const tcText = h('span.mono.tc', { title: 'Incoming MIDI timecode' });
+  const tcText = h('span.mono.tc', { title: 'Incoming timecode' });
   setInterval(() => { tcText.hidden = !triggersApi.tc.text; tcText.textContent = `TC ${triggersApi.tc.text}${triggersApi.tc.running ? '' : ' (stopped)'}`; tcText.classList.toggle('stopped', !triggersApi.tc.running); }, 100);
   const saved = h('span');
   on('saved', () => (saved.textContent = store.dirty ? 'Not saved' : `Saved ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`));

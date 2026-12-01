@@ -113,7 +113,7 @@ const TIPS: Record<string, string> = {
   'Fade out': 'Fades the cue out to silence over this time before it ends. 0 for no fade.',
   Hotkey: 'A key that starts this cue at any time, wherever the playhead is.',
   'Time of day': 'Starts this cue at this time (24-hour), on the days that are lit. Only while the show is open; check the computer’s clock.',
-  Timecode: 'Starts this cue when incoming MIDI timecode reaches this frame. Its list must follow timecode.',
+  Timecode: 'Starts this cue when incoming timecode (MTC or LTC) reaches this frame. Its list must follow timecode.',
   MIDI: 'A MIDI note, controller or program change that starts this cue at any time.',
   'MIDI message': 'The kind of MIDI message to listen for.',
   Channel: 'The MIDI channel, or any.',
