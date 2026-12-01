@@ -39,7 +39,7 @@ The first save makes a show folder and copies the audio into it, so the folder c
 |---|---|
 | Audio | Plays a file. It can be trimmed, looped, cut into slices that loop, sped up or slowed down, and faded in and out |
 | Fade | Fades another cue's levels, and can stop it at the end. It can change the playback rate too |
-| Group | Holds other cues. It can start them all at once (a timeline), start the first, go into them one by one, or play them as a playlist |
+| Group | Holds other cues. It can start them all at once (a timeline), start the first, go into them one by one, or play them as a playlist. Starting a cue in a playlist plays the playlist from that cue |
 | Start, Stop, Pause, Load, Reset | Do that to another cue |
 | Go to | Moves the playhead |
 | Devamp | Lets a looping cue carry on to its end, or to the next cue |

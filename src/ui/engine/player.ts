@@ -134,6 +134,8 @@ export interface Run {
   /** Playlist: order and position. */
   order?: Cue[];
   index?: number;
+  /** A playlist: the cue to begin with, instead of the first. */
+  from?: string;
   noContinue: boolean;
   fadeTargets?: Run[];
   /** Set while a group starts its children, so an instant child doesn't end the group early. */
@@ -340,10 +342,17 @@ interface StartOpts {
   audition?: boolean;
   /** Start this many seconds into the cue's pre-wait and action (load to time). */
   offset?: number;
+  /** A playlist: begin with this cue in it, instead of the first. */
+  from?: string;
 }
 
 export function start(c: Cue, opts: StartOpts = {}): Run | null {
   if (WEB) { send(['cueid', c.id, opts.audition ? 'auditionstart' : 'start']); return null; }
+  // A cue in a playlist plays as part of it: the playlist moves on to it, or starts from it.
+  if (!opts.parent) {
+    const g = locate(store.show, c.id)?.parent;
+    if (g?.type === 'group' && g.mode === 'playlist') return startInPlaylist(g, c, opts);
+  }
   const existing = runs.get(c.id);
   if (existing && existing.state !== 'done') {
     if (opts.parent) return existing;
@@ -359,7 +368,7 @@ export function start(c: Cue, opts: StartOpts = {}): Run | null {
   const r: Run = {
     cue: c, state: 'prewait', paused: false, t0: now() - offset * 1000, pausedFor: 0, pauseStart: 0, actionAt: 0, duration: 0,
     timers: [], children: new Set(), pendingNext: false, actionDone: false, noContinue: !!opts.noContinue, parent: opts.parent,
-    audition: !!opts.audition, offset, pre,
+    audition: !!opts.audition, offset, pre, from: opts.from,
   };
   if (opts.skipPreWait) r.t0 -= c.preWait * 1000;
   runs.set(c.id, r);
@@ -684,8 +693,8 @@ function runGroup(r: Run, offset = 0): void {
       const order = [...kids];
       if (g.playlist?.shuffle) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
       r.order = order;
-      // Load to time: skip the cues that would have finished by then.
-      let i = 0;
+      // Begin with the cue asked for, or (load to time) skip the cues that would have finished by then.
+      let i = r.from ? Math.max(0, order.findIndex((k) => k.id === r.from)) : 0;
       let left = offset;
       while (i < order.length - 1) {
         const len = order[i].preWait + cueLength(order[i]);
@@ -739,14 +748,42 @@ export function playlistSkip(g: Cue, dir: 1 | -1): void {
   if (WEB) return send(['cueid', g.id, dir > 0 ? 'next' : 'previous']);
   const r = runs.get(g.id);
   if (!r || r.index === undefined || !r.order) return;
-  const cur = runs.get(r.order[r.index].id);
-  const xf = g.playlist?.crossfade ? g.playlist.crossfadeTime : 0;
   const n = r.index + dir;
-  if (cur) { cur.onDone = undefined; cur.stopped = true; }
-  // Start the next one first, so the playlist never looks finished in between.
-  playlistStep(r, n < 0 ? 0 : n, xf);
-  if (cur && cur.cue.id !== r.order[r.index ?? 0]?.id) stopRun(cur, xf);
+  playlistGoTo(r, n < 0 ? 0 : n);
 }
+
+/** Move a playing playlist on to its cue at `n` in play order, crossfading if it's set to. */
+function playlistGoTo(r: Run, n: number): void {
+  const cur = r.index !== undefined ? runs.get(r.order![r.index].id) : undefined;
+  const xf = r.cue.playlist?.crossfade ? r.cue.playlist.crossfadeTime : 0;
+  // The cue playing now mustn't move the playlist on when it ends.
+  if (cur) cur.onDone = undefined;
+  // Start the next one first, so the playlist never looks finished in between.
+  playlistStep(r, n, xf);
+  if (cur && cur.cue.id !== r.order![r.index ?? 0]?.id) stopRun(cur, xf);
+}
+
+/** Start a cue that's in a playlist, as part of the playlist. */
+function startInPlaylist(g: Cue, c: Cue, opts: StartOpts): Run | null {
+  const gr = runs.get(g.id);
+  if (gr && gr.state !== 'done' && !gr.stopped && gr.order) {
+    const mine = runs.get(c.id);
+    // The cue playing now: the same as starting it again (resume it, or its second trigger).
+    if (mine && mine.state !== 'done' && mine.parent === gr && r0IsCurrent(gr, c)) {
+      if (mine.paused) resumeRun(mine);
+      else secondTrigger(mine);
+      return mine;
+    }
+    if (gr.paused) resumeRun(gr);
+    const n = gr.order.findIndex((k) => k.id === c.id);
+    if (n >= 0) playlistGoTo(gr, n);
+    return runs.get(c.id) ?? null;
+  }
+  // Not playing, or fading out after a stop: start the playlist again from this cue.
+  if (gr && gr.state !== 'done') stopRun(gr);
+  return start(g, { ...opts, from: c.id });
+}
+const r0IsCurrent = (gr: Run, c: Cue) => gr.index !== undefined && gr.order![gr.index]?.id === c.id;
 
 // ---- completion -------------------------------------------------------------------------------------------
 function complete(r: Run): void {
