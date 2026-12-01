@@ -316,11 +316,6 @@ function row(c: Cue, depth: number, isHead: boolean, it?: Item): HTMLElement {
       `${GROUP_LABEL[c.mode ?? 'timeline']} · ${n}`));
   }
   if (!c.name) nm.classList.add('default');
-  // A fade says what it fades, right by its name.
-  if (c.type === 'fade' && c.target) {
-    const t = cueOf(c.target);
-    if (t && c.name) nm.append(h('span.fade-of', `→ ${[t.number, displayName(t, store.show)].filter(Boolean).join(' ')}`));
-  }
   const d = durationOf(c);
   const pre = h('span.c-time.c-pre', c.preWait ? fmtTime(c.preWait) : '');
   const dur = h('span.c-time.c-dur', d === null ? '' : fmtTime(d));
