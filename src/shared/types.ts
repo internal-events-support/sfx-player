@@ -219,7 +219,8 @@ export function defaultLevels(inputs: number, outputs: number): Levels {
 export function newCue(type: CueType, s: Settings): Cue {
   const c: Cue = { id: uid(), type, number: '', name: '', notes: '', color: '', preWait: 0, postWait: 0, duration: 0, continueMode: 'none', armed: true, flagged: false, target: '' };
   if (type === 'audio') Object.assign(c, { file: '', patch: '', start: 0, end: null, playCount: 1, loop: false, rate: 1, levels: emptyLevels(0, 0), trim: { main: 0, outputs: [] } });
-  if (type === 'fade') Object.assign(c, { duration: s.defaultFade, fade: { levels: emptyLevels(0, 0), active: {}, stopWhenDone: false, relative: false, shape: 's' } });
+  // A new fade is a fade-out: the target's main level down to silence, then stop it. The Fade tab changes that.
+  if (type === 'fade') Object.assign(c, { duration: s.defaultFade, fade: { levels: { ...emptyLevels(0, 0), main: null }, active: { main: true }, stopWhenDone: true, relative: false, shape: 's' } });
   if (type === 'wait') c.duration = 5;
   if (type === 'devamp') c.devamp = { mode: 'slice', startNext: false, stopTarget: false };
   if (type === 'load') c.loadTime = 0;
@@ -354,7 +355,8 @@ export function templateOf(c: Cue): Partial<Cue> {
   for (const k of ['id', 'number', 'name', 'notes', 'target', 'file', 'children', 'hotkey', 'midi', 'cell', 'slices', 'sliceCounts', 'inputNames', 'start', 'end', 'wallClock', 'timecode'] as const) delete t[k];
   if (t.levels) t.levels = { main: t.levels.main, inputs: [], outputs: [], cross: {} };
   if (t.trim) t.trim = { main: t.trim.main, outputs: [] };
-  if (t.fade) t.fade = { ...t.fade, levels: emptyLevels(0, 0), active: {} };
+  // Channel levels belong to one target; the main level carries over.
+  if (t.fade) t.fade = { ...t.fade, levels: { ...emptyLevels(0, 0), main: t.fade.levels.main }, active: t.fade.active.main ? { main: true } : {} };
   return t;
 }
 

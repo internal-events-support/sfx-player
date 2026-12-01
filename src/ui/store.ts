@@ -462,7 +462,7 @@ export function check(): void {
         const t = c.target ? cueById(s, c.target) : null;
         if (!t) w.set(c.id, 'No target cue');
         else if (c.type === 'fade' && t.type !== 'audio' && t.type !== 'group') w.set(c.id, 'A fade can only target an audio or group cue');
-        else if (c.type === 'fade' && !c.fade?.stopWhenDone && !Object.values(c.fade?.active ?? {}).some(Boolean) && (c.fade?.rate === undefined || c.fade?.rate === null)) w.set(c.id, 'Nothing set to fade');
+        else if (c.type === 'fade' && !c.fade?.stopWhenDone && !Object.values(c.fade?.active ?? {}).some(Boolean) && (c.fade?.rate === undefined || c.fade?.rate === null)) w.set(c.id, 'Nothing set to fade: pick the levels in its Fade tab, or turn on Stop the target when done');
       }
       if (c.type === 'group' && c.mode === 'playlist' && c.playlist?.crossfade) {
         const short = (c.children ?? []).find((k) => k.type === 'audio' && audioDuration(k) > 0 && audioDuration(k) < c.playlist!.crossfadeTime);
