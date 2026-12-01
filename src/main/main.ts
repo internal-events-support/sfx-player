@@ -131,7 +131,7 @@ const AUDIO = ['wav', 'aif', 'aiff', 'caf', 'mp3', 'aac', 'm4a', 'mp4', 'flac', 
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1500, height: 920, minWidth: 1100, minHeight: 640, title: 'SFX Player', icon: ICON, backgroundColor: '#222222', show: false,
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#383838', symbolColor: '#e8e8e8', height: 48 },
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#383838', symbolColor: '#e8e8e8', height: 47 },
     webPreferences: { preload: path.join(__dirname, '../preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.once('ready-to-show', () => win?.show());
