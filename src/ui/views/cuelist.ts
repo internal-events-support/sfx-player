@@ -1,6 +1,6 @@
 // The masthead (GO, standby cue, notes, new-cue toolbar) and the cue list.
 import { COLORS, cueById, cueLabel, displayName, fmtTime, parseTime, TYPE_LABEL, type Cue, type CueList, type CueType } from '../../shared/types';
-import { actionElapsed, alwaysAudition, anyPaused, clearLoadTime, go, goLockedUntil, loadedTime, loadToTime, pauseAll, panic, playhead, playlistSkip, preview, release, resumeAll, runElapsed, runs, sequenceLength, setPlayhead, start, stop, togglePause, type Run } from '../engine/player';
+import { actionElapsed, alwaysAudition, anyPaused, clearLoadTime, go, goLockedUntil, loadedTime, loadToTime, pauseAll, panic, playhead, playlistSkip, preview, release, resumeAll, runElapsed, runs, sequenceLength, setPlayhead, start, stopCue, togglePause, type Run } from '../engine/player';
 import { h, icon, menu } from '../kit';
 import { activeList, addCue, audioDuration, copySelected, cueOf, deleteSelected, edit, emit, flat, groupSelected, mediaOf, moveCues, moveToCell, numberFree, on, search, select, selected, setCue, setSelected, setTemplate, store } from '../store';
 
@@ -444,7 +444,7 @@ function rowMenu(c: Cue, e: MouseEvent): void {
     { label: 'Audition', icon: 'speaker', onClick: () => sel.forEach((k) => preview(k, { audition: true })) },
     ...(isCart() ? [] : [{ label: 'Move playhead here', icon: 'cue', onClick: () => setPlayhead(activeList().id, c.id) }]),
     { label: runs.get(c.id)?.paused ? 'Resume' : 'Pause', icon: 'pause', onClick: () => sel.forEach(togglePause) },
-    { label: 'Stop', icon: 'stop', onClick: () => sel.forEach((k) => stop(k)) },
+    { label: 'Stop', icon: 'stop', onClick: () => sel.forEach((k) => stopCue(k)) },
     ...(playlist ? [{ label: 'Next in playlist', icon: 'next', onClick: () => playlistSkip(c, 1) }, { label: 'Previous in playlist', icon: 'prev', onClick: () => playlistSkip(c, -1) }] : []),
     null,
     { label: 'Copy', icon: 'copy', onClick: copySelected },

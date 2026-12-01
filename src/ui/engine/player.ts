@@ -390,7 +390,7 @@ function secondTrigger(r: Run): void {
   const c = r.cue;
   switch (c.second ?? 'none') {
     case 'panic': stopRun(r, settings().panicTime); break;
-    case 'stop': stopRun(r); break;
+    case 'stop': stopRun(r, stopFadeTime()); break;
     case 'restart': { const a = r.audition; stopRun(r); start(c, { audition: a }); break; }
     case 'devamp': if (devampRun(r, 'slice') === null) devampRun(r, 'cue'); break;
     case 'next': if (c.type === 'group') playlistSkip(c, 1); break;
@@ -806,7 +806,22 @@ function stopRun(r: Run, fade = 0): void {
   finish(r);
 }
 
-/** Stop a cue (a group stops everything in it). */
+/** How long a stop fades out for. */
+function stopFadeTime(): number {
+  return Math.max(0, settings().stopFade ?? 2);
+}
+
+/**
+ * Stop a cue the normal way: it fades out over the stop fade time (a group fades everything in it). Stopping it
+ * again while it fades stops it at once.
+ */
+export function stopCue(c: Cue): void {
+  if (WEB) return send(['cueid', c.id, 'stop']);
+  const fading = [...walk([c])].some((k) => { const r = runs.get(k.id); return !!r && r.stopped && r.state !== 'done'; });
+  stop(c, fading ? 0 : stopFadeTime());
+}
+
+/** Stop a cue (a group stops everything in it), fading out over `fade` seconds. */
 export function stop(c: Cue, fade = 0): void {
   if (WEB) return fade > 0 ? send(['cueid', c.id, 'panicintime'], [fade]) : send(['cueid', c.id, 'stop']);
   for (const k of walk([c])) {

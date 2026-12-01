@@ -45,6 +45,8 @@ function playbackPane(): HTMLElement {
     section('GO', '',
       row('Ignore a second GO for', num(s.minGoTime, (v) => setS((x) => (x.minGoTime = Math.max(0, v))), 'seconds')),
       row('Selecting a cue moves the playhead', sw(s.lockPlayhead, (v) => setS((x) => (x.lockPlayhead = v))))),
+    section('Stopping', 'Stopping a cue fades it out over this time. Press stop again to stop it at once. 0 stops at once.',
+      row('Stop fades out over', secs(s.stopFade ?? 2, (v) => setS((x) => (x.stopFade = Math.max(0, v)))))),
     section('Panic', 'Esc fades everything out over this time. Press it again to stop at once.',
       row('Panic fade time', secs(s.panicTime, (v) => setS((x) => (x.panicTime = v))))),
     section('New cues', '',

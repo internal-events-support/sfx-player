@@ -4,7 +4,7 @@ import { cueById, cueLabel } from '../shared/types';
 import * as player from './engine/player';
 import * as storeApi from './store';
 import * as triggersApi from './engine/triggers';
-import { alwaysAudition, go, load, panic, panicCues, pauseAll, playhead, preview, refreshDevices, resumeAll, setAlwaysAudition, setPlayhead, start as startCue, syncPatches, togglePause } from './engine/player';
+import { alwaysAudition, go, load, panic, pauseAll, playhead, preview, refreshDevices, stopCue, resumeAll, setAlwaysAudition, setPlayhead, start as startCue, syncPatches, togglePause } from './engine/player';
 import { hotkeyDown, hotkeyUp, initMidi } from './engine/triggers';
 import { startRemote } from './remote';
 import { startMirror } from './mirror';
@@ -228,7 +228,7 @@ function keys(e: KeyboardEvent): void {
   switch (k.toLowerCase()) {
     case 'v': done(); sel.forEach((c) => preview(c)); return;
     case 'p': done(); sel.forEach(togglePause); return;
-    case 's': done(); panicCues(sel); return;
+    case 's': done(); sel.forEach(stopCue); return;
     case 'l': done(); sel.forEach((c) => void load(c)); if (sel[0]) setPlayhead(activeList().id, sel[sel.length - 1].id); return;
   }
   if (!editMode) return;

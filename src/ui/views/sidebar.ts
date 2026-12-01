@@ -1,6 +1,6 @@
 // Sidebar: cue lists, then the cues that are playing now.
 import { COLORS, cueLabel, fmtTime } from '../../shared/types';
-import { actionElapsed, playlistSkip, runElapsed, runs, stop, togglePause, type Run } from '../engine/player';
+import { actionElapsed, playlistSkip, runElapsed, runs, stopCue, togglePause, type Run } from '../engine/player';
 import { h, icon, iconButton, menu, promptSheet } from '../kit';
 import { timecodeSheet } from './tools';
 import { addList, deleteList, edit, log, on, resizeCart, setList, store } from '../store';
@@ -89,7 +89,7 @@ function activeRow(r0: Run): { el: HTMLElement; update(r: Run): void } {
   const time = h('div.caption.mono', { title: 'Time left (or time played, for a cue that loops forever)' });
   const name = h('div.active-name', { title: cueLabel(c, store.show) }, cueLabel(c, store.show));
   const pause = iconButton('pause', () => togglePause(c), 'Pause this cue', 'plain');
-  const stopB = iconButton('stop', () => stop(c, store.show.settings.panicTime), 'Fade this cue out over the panic time and stop it', 'plain');
+  const stopB = iconButton('stop', () => stopCue(c), 'Fade this cue out and stop it (press again to stop at once)', 'plain');
   const extra: HTMLElement[] = [];
   if (c.type === 'group' && c.mode === 'playlist') {
     extra.push(iconButton('prev', () => playlistSkip(c, -1), 'Play the previous cue in this playlist', 'plain'), iconButton('next', () => playlistSkip(c, 1), 'Play the next cue in this playlist', 'plain'));

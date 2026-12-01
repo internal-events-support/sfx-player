@@ -62,7 +62,7 @@ Other devices give the passcode in an `X-Passcode` header or as `?code=`. Web pa
 | Address | What it does |
 |---|---|
 | `/api/cue/5/start` | Start cue 5. If it's already playing, it does what its second trigger says. The playhead doesn't move |
-| `/stop`, `/panic`, `/pause`, `/resume`, `/togglePause` | Stop, fade out and stop, pause, resume, or pause/resume it |
+| `/stop`, `/hardStop`, `/panic`, `/pause`, `/resume`, `/togglePause` | Stop it (fading out over the stop fade time; a second stop is immediate), stop it at once, fade out over the panic time, pause, resume, or pause/resume it |
 | `/preview`, `/audition` | Play it on its own, through the show or audition output |
 | `/load`, `/loadAt?time=30` | Load it, or load it to 30 s in |
 | `/devamp` | Leave the loop it's in |

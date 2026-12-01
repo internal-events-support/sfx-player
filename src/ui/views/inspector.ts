@@ -2,7 +2,7 @@
 import { walk as walkCues, COLORS, cueById, cueLabel, defaultLevels, displayName, emptyLevels, fmtTime, parseTime, TARGETED, TYPE_LABEL, type ContinueMode, type Cue, type CurveShape, type Db, type GroupMode, type Levels, type MidiTrigger, type SecondTrigger } from '../../shared/types';
 import { captureMidi, describeMidi, keyCombo, listFollowsTimecode, midiInputs, midiProblem, parseTc, RESERVED_KEYS } from '../engine/triggers';
 import { customProgress } from '../engine/audio';
-import { actionElapsed, liveLevel, liveTrim, preview, runs, stop } from '../engine/player';
+import { actionElapsed, liveLevel, liveTrim, preview, runs, stopCue } from '../engine/player';
 import { button, h, icon, popup, segmented, toggle, typingIn } from '../kit';
 import { absPath, activeList, audioDuration, cueOf, findByNumber, initFade, loadMedia, mediaOf, numberFree, on, selected, setCue, setSelected, store } from '../store';
 import { levelField, matrix } from './matrix';
@@ -264,7 +264,7 @@ function timeTab(c: Cue): HTMLElement {
   }
   out.append(waveform(c));
   const isRunning = !!runs.get(c.id);
-  const prev = button([icon(isRunning ? 'stop' : 'play'), isRunning ? 'Stop' : 'Preview'], () => (runs.get(c.id) ? stop(c) : preview(c)), 'sm');
+  const prev = button([icon(isRunning ? 'stop' : 'play'), isRunning ? 'Stop' : 'Preview'], () => (runs.get(c.id) ? stopCue(c) : preview(c)), 'sm');
   prev.title = 'Play this cue on its own (V)';
   const addSlice = button([icon('plus'), 'Slice at cursor'], () => addMarker(c), 'sm', 'Split the slice under the cursor in two (M)');
   out.append(h('div.wave-bar', prev, addSlice, h('span.spacer'), h('span.caption', 'Click to place the cursor · drag the white handles to trim · drag a green marker to move it, or up off the waveform to delete it')));

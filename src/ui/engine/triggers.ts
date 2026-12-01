@@ -3,7 +3,7 @@
 import { walk, type Cue, type CueList, type MidiAction, type MidiTrigger } from '../../shared/types';
 import { emit, log, store } from '../store';
 import { command } from '../remote';
-import { alwaysAudition, release, runs, start, stop, pauseCue, type Run } from './player';
+import { alwaysAudition, release, runs, start, stopCue, pauseCue, type Run } from './player';
 import { onMirror, WEB } from '../web';
 
 function allCues(): Cue[] {
@@ -206,7 +206,7 @@ if (!WEB) setInterval(() => {
     for (const id of ids) {
       const r: Run | undefined = runs.get(id);
       if (!r) continue;
-      if (how === 'pause') pauseCue(r.cue); else stop(r.cue);
+      if (how === 'pause') pauseCue(r.cue); else stopCue(r.cue);
     }
     ids.clear();
   }

@@ -140,6 +140,8 @@ export interface Patch {
 export interface Settings {
   minGoTime: number;
   panicTime: number;
+  /** Stopping a cue fades it out over this many seconds (a second stop during it is immediate). */
+  stopFade: number;
   lockPlayhead: boolean;
   autoNumber: number;
   rowSize: 'small' | 'medium' | 'large';
@@ -189,7 +191,7 @@ export const TARGETED: CueType[] = ['fade', 'start', 'stop', 'pause', 'load', 'r
 export const uid = (): string => crypto.randomUUID();
 
 export function defaultSettings(): Settings {
-  return { minGoTime: 0, panicTime: 1, lockPlayhead: true, autoNumber: 1, rowSize: 'medium', maxDb: 12, minDb: -60, defaultFade: 5, autosave: true, backups: true, audition: '', streamMinutes: 10, templates: {}, midiControl: { map: {}, msc: { enabled: false, deviceId: 1 } } };
+  return { minGoTime: 0, panicTime: 1, stopFade: 2, lockPlayhead: true, autoNumber: 1, rowSize: 'medium', maxDb: 12, minDb: -60, defaultFade: 5, autosave: true, backups: true, audition: '', streamMinutes: 10, templates: {}, midiControl: { map: {}, msc: { enabled: false, deviceId: 1 } } };
 }
 
 export function defaultPatch(name = 'Main', device = '', deviceLabel = 'System default', outputs = 2): Patch {

@@ -102,8 +102,9 @@ async function cueCommand(cs: Cue[], verb: string, rest: string[], args: unknown
   switch (v) {
     case 'start': case 'go': cs.forEach((c) => P.start(c, { audition: P.alwaysAudition })); return;
     // Stream Deck's "toggle": start it, or stop it if it's playing.
-    case 'toggle': cs.forEach((c) => (P.runs.get(c.id) ? P.stop(c) : P.start(c, { audition: P.alwaysAudition }))); return;
-    case 'stop': case 'hardstop': cs.forEach((c) => P.stop(c)); return;
+    case 'toggle': cs.forEach((c) => (P.runs.get(c.id) ? P.stopCue(c) : P.start(c, { audition: P.alwaysAudition }))); return;
+    case 'stop': cs.forEach((c) => P.stopCue(c)); return;
+    case 'hardstop': cs.forEach((c) => P.stop(c)); return;
     case 'panic': cs.forEach((c) => P.stop(c, store.show.settings.panicTime)); return;
     case 'panicintime': cs.forEach((c) => P.stop(c, num(arg, 'panicInTime'))); return;
     case 'pause': case 'hardpause': cs.forEach(P.pauseCue); return;

@@ -29,7 +29,7 @@ Build the show in Edit. Drop audio files on the list or add cues from the toolba
 
 ![Show mode with a timeline group playing, and the next cue on standby](docs/images/show.png)
 
-Space is GO. It starts the cue on standby and moves the playhead to the next one. A cue can wait before it starts (pre-wait), and then start the next cue itself, either straight away (auto-continue) or when it finishes (auto-follow). The Playing list on the left has pause and stop for everything that's running, and Panic fades it all out.
+Space is GO. It starts the cue on standby and moves the playhead to the next one. A cue can wait before it starts (pre-wait), and then start the next cue itself, either straight away (auto-continue) or when it finishes (auto-follow). The Playing list on the left has pause and stop for everything that's running. Stopping a cue fades it out over 2 seconds (Settings → Playback), and stopping it again cuts it at once. Panic fades everything out.
 
 The first save makes a show folder and copies the audio into it, so the folder can be moved to another PC as it is. If a file goes missing the app says so, and finds it again if it was only moved.
 

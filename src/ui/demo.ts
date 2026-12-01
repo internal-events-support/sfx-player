@@ -9,8 +9,8 @@ function title(file: string): string {
 }
 
 export async function loadDemo(): Promise<void> {
-  const files = await window.ap.demoFiles();
-  if (!files.length) return;
+  const { songs: files, effects } = await window.ap.demoFiles();
+  if (!files.length && !effects.length) return;
   const audio = (file: string, init: Record<string, unknown> = {}) => addCue('audio', [{ file, name: title(file), ...init }])[0].id;
   const fadeOut = (target: string, name: string, duration: number) => {
     const id = addCue('fade', [{ target, duration }])[0].id;
@@ -33,11 +33,12 @@ export async function loadDemo(): Promise<void> {
   });
   addCue('memo', [{ name: 'Interval' }]);
 
-  // A cart with every song on a button.
+  // A cart with the sound effects first, then every song, on buttons.
   addList('cart');
   const cart = store.show.lists[store.show.lists.length - 1];
   const colors = ['blue', 'orange', 'teal', 'red', 'green', 'purple'];
-  addCue('audio', files.slice(0, 16).map((file, i) => ({ file, name: title(file), color: colors[i % colors.length] as 'blue' })));
+  const buttons = [...effects, ...files].slice(0, 16);
+  if (buttons.length) addCue('audio', buttons.map((file, i) => ({ file, name: title(file), color: colors[i % colors.length] as 'blue' })));
   store.show.lists[0].name = 'Act 1';
   cart.name = 'Buttons';
   setList(store.show.lists[0].id);
