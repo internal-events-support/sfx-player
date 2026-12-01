@@ -94,6 +94,8 @@ export interface MatrixSpec {
   rowName?(i: number, name: string): void;
   mainLabel?: string;
   noInputLevels?: boolean;
+  /** Only the crosspoints (no main, output or input levels), with a corner label. */
+  crossOnly?: string;
 }
 
 /** Hover text for a matrix cell. */
@@ -112,7 +114,7 @@ function cellTip(spec: MatrixSpec, key: string): string {
 export function matrix(spec: MatrixSpec): HTMLElement {
   const grid = h('div.matrix');
   const cols = spec.cols.length;
-  grid.style.gridTemplateColumns = `max-content repeat(${cols + 1}, 64px)`;
+  grid.style.gridTemplateColumns = `max-content repeat(${cols + (spec.crossOnly ? 0 : 1)}, 64px)`;
   const cell = (key: string, cls = '') => {
     const v = spec.get(key);
     if (v === undefined) return h('div.mx-empty');
@@ -128,6 +130,16 @@ export function matrix(spec: MatrixSpec): HTMLElement {
     }
     return wrap;
   };
+  if (spec.crossOnly) {
+    grid.classList.add('cross-only');
+    grid.append(h('div.mx-head.mx-corner', spec.crossOnly));
+    spec.cols.forEach((c) => grid.append(h('div.mx-head', { title: c }, c)));
+    spec.rows.forEach((r, i) => {
+      grid.append(h('div.mx-rowhead', r));
+      for (let o = 0; o < cols; o++) grid.append(cell(`x:${i},${o}`));
+    });
+    return h('div.matrix-wrap', grid);
+  }
   // header
   grid.append(h('div.mx-head', ''), h('div.mx-head.mx-main', spec.mainLabel ?? 'Main'));
   spec.cols.forEach((c, o) => grid.append(h('div.mx-head' + (spec.deadCol?.(o) ? '.dead' : ''), { title: c }, c)));

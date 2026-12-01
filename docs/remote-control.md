@@ -93,7 +93,7 @@ OSC uses QLab's addresses for the common commands, so equipment and software set
 | `/select/5`, `/select/next` | Select a cue |
 | `/cue/5/start`, `/stop`, `/hardStop`, `/pause`, `/resume`, `/togglePause`, `/panic`, `/preview`, `/load`, `/loadAt 30`, `/devamp` | Control cue 5 |
 | `/cue/5/level/0/0 -6` | Set a level (0 is the main row or column). `/cue/5/level/0/0/live -6` changes it only while it plays |
-| `/cue/5/armed 0`, `/flagged 1`, `/name "Rain"`, `/colorName "red"` | Change a cue |
+| `/cue/5/armed 0`, `/flagged 1`, `/name "Saturn"`, `/colorName "red"` | Change a cue |
 | `/cue_id/<id>/…` | The same, by the cue's ID |
 | `/alwaysAudition 1` | Always audition on or off |
 

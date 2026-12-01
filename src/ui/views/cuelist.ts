@@ -1,14 +1,15 @@
 // The masthead (GO, standby cue, notes, new-cue toolbar) and the cue list.
 import { COLORS, cueById, cueLabel, displayName, fmtTime, parseTime, TYPE_LABEL, type Cue, type CueList, type CueType } from '../../shared/types';
-import { actionElapsed, alwaysAudition, anyPaused, clearLoadTime, go, goLockedUntil, loadedTime, loadToTime, pauseAll, panic, playhead, playlistSkip, preview, release, resumeAll, runElapsed, runs, sequenceLength, setPlayhead, start, stopCue, togglePause, type Run } from '../engine/player';
+import { actionElapsed, alwaysAudition, anyPaused, clearLoadTime, fadeOf, go, goLockedUntil, loadedTime, loadToTime, pauseAll, panic, playhead, playlistSkip, preview, release, resumeAll, runElapsed, runs, sequenceLength, setPlayhead, start, stopCue, togglePause, type Run } from '../engine/player';
 import { everyFrame, h, icon, menu } from '../kit';
 import { activeList, addCue, audioDuration, copySelected, cueOf, deleteSelected, edit, emit, flat, groupSelected, mediaOf, moveCues, moveToCell, numberFree, on, search, select, selected, setCue, setSelected, setTemplate, store } from '../store';
 
 export const TYPE_ICON: Record<CueType, string> = {
   audio: 'waveform', fade: 'fade', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc', timecode: 'clock',
 };
-// No Wait cue: every cue's pre-wait and post-wait do that job.
-const NEW_TYPES: CueType[] = ['audio', 'fade', 'group', 'start', 'stop', 'pause', 'load', 'reset', 'goto', 'devamp', 'timecode', 'memo'];
+// No Wait cue: every cue's pre-wait and post-wait do that job. The toolbar shows the common types; the rest are under More.
+const NEW_TYPES: CueType[] = ['audio', 'fade', 'group', 'start', 'stop', 'memo'];
+const MORE_TYPES: CueType[] = ['pause', 'load', 'reset', 'goto', 'devamp', 'timecode'];
 const isCart = (l: CueList = activeList()) => l.kind === 'cart';
 
 /** Ask for files and make an audio cue for each (into a cart button if one is given). */
@@ -112,16 +113,19 @@ function closeBtn(fn: () => void): HTMLElement {
 
 // ---- masthead ---------------------------------------------------------------------------------------------
 export function masthead(): HTMLElement {
-  const goBtn = h('button.go-btn', { type: 'button', title: 'GO (Space)' }, 'GO') as HTMLButtonElement;
+  const goLabel = h('span.go-label', 'GO');
+  const goBtn = h('button.go-btn', { type: 'button', title: 'GO (Space)' }, goLabel, h('kbd', 'Space')) as HTMLButtonElement;
   goBtn.addEventListener('click', () => go());
   const num = h('span.sb-num');
   const name = h('span.sb-name');
   const notes = h('div.sb-notes');
   const loaded = h('span.badge.sb-loaded', { title: 'GO starts this far in (Load to time)' });
   const cartTitle = h('div.cart-title');
-  const pauseBtn = h('button.btn.lg', { type: 'button', title: 'Pause all ([)' }, icon('pause'), h('span', 'Pause all')) as HTMLButtonElement;
+  const pauseLabel = h('span', 'Pause all');
+  const pauseKey = h('kbd', '[');
+  const pauseBtn = h('button.btn.lg', { type: 'button', title: 'Pause all ([)' }, icon('pause'), pauseLabel, pauseKey) as HTMLButtonElement;
   pauseBtn.addEventListener('click', () => (anyPaused() ? resumeAll() : pauseAll()));
-  const panicBtn = h('button.btn.lg.danger', { type: 'button', title: 'Panic: fade everything out (Esc, twice to stop at once)' }, icon('stop'), h('span', 'Panic')) as HTMLButtonElement;
+  const panicBtn = h('button.btn.lg.danger', { type: 'button', title: 'Panic: fade everything out (Esc, twice to stop at once)' }, icon('stop'), h('span', 'Panic'), h('kbd', 'Esc')) as HTMLButtonElement;
   panicBtn.addEventListener('click', () => panic());
 
   const tools = h('div.cue-tools');
@@ -130,6 +134,9 @@ export function masthead(): HTMLElement {
     b.addEventListener('click', () => newCueOfType(t));
     tools.append(b);
   }
+  const more = h('button.tool', { type: 'button', title: 'More cue types' }, icon('ellipsis'), h('span', 'More'), icon('chevronDown')) as HTMLButtonElement;
+  more.addEventListener('click', () => menu(more, MORE_TYPES.map((t) => ({ label: TYPE_LABEL[t], icon: TYPE_ICON[t], onClick: () => newCueOfType(t) }))));
+  tools.append(more);
 
   const render = () => {
     const list = activeList();
@@ -138,7 +145,7 @@ export function masthead(): HTMLElement {
     cartTitle.hidden = !cart;
     cartTitle.replaceChildren(h('strong', list.name), h('span.caption', store.mode === 'edit' ? 'Click ▶ on a button to play it, or select it and press Space. In Show mode a click plays it.' : 'Click a button to play it.'));
     goBtn.classList.toggle('audition', alwaysAudition);
-    goBtn.textContent = alwaysAudition ? 'AUDITION' : 'GO';
+    goLabel.textContent = alwaysAudition ? 'AUDITION' : 'GO';
     goBtn.title = alwaysAudition ? 'Audition GO: plays the standby cue through the audition output (Space)' : 'GO: plays the standby cue (Space). Alt+Space auditions it.';
     const c = cart ? null : cueById(store.show, playhead(list));
     const lt = c ? loadedTime(c) : undefined;
@@ -153,7 +160,8 @@ export function masthead(): HTMLElement {
     notes.hidden = !c?.notes;
     goBtn.disabled = !c;
     const p = anyPaused();
-    pauseBtn.querySelector('span:last-child')!.textContent = p ? 'Resume all' : 'Pause all';
+    pauseLabel.textContent = p ? 'Resume all' : 'Pause all';
+    pauseKey.textContent = p ? ']' : '[';
     pauseBtn.replaceChild(icon(p ? 'play' : 'pause'), pauseBtn.firstChild!);
     pauseBtn.title = p ? 'Resume all (])' : 'Pause all ([)';
     tools.hidden = store.mode !== 'edit';
@@ -171,7 +179,7 @@ export function masthead(): HTMLElement {
 }
 
 // ---- cue list ---------------------------------------------------------------------------------------------
-interface RowRefs { row: HTMLElement; bar: HTMLElement; status: HTMLElement; dur: HTMLElement; pre: HTMLElement; durText: string; preText: string }
+interface RowRefs { row: HTMLElement; bar: HTMLElement; status: HTMLElement; dur: HTMLElement; pre: HTMLElement; durText: string; preText: string; badge?: HTMLElement }
 const rows = new Map<string, RowRefs>();
 let anchor = '';
 
@@ -237,10 +245,9 @@ function continueGlyph(c: Cue): HTMLElement {
 }
 
 function targetText(c: Cue): string {
-  if (c.type === 'audio') return c.file ? c.file.split(/[\\/]/).pop()! : '';
   if (c.target) {
     const t = cueOf(c.target);
-    return t ? (t.number || displayName(t, store.show)) : '?';
+    return t ? [t.number, displayName(t, store.show)].filter(Boolean).join('  ') : '?';
   }
   return ['fade', 'start', 'stop', 'pause', 'load', 'reset', 'goto'].includes(c.type) ? '?' : '';
 }
@@ -316,6 +323,9 @@ function row(c: Cue, depth: number, isHead: boolean, it?: Item): HTMLElement {
       `${GROUP_LABEL[c.mode ?? 'timeline']} · ${n}`));
   }
   if (!c.name) nm.classList.add('default');
+  // PLAY, PAUSE, NEXT…: what this cue is doing, at the end of its name.
+  const badge = h('span.st-badge');
+  nm.append(badge);
   const d = durationOf(c);
   const pre = h('span.c-time.c-pre', c.preWait ? fmtTime(c.preWait) : '');
   const dur = h('span.c-time.c-dur', d === null ? '' : fmtTime(d));
@@ -336,7 +346,8 @@ function row(c: Cue, depth: number, isHead: boolean, it?: Item): HTMLElement {
   if (c.type === 'fade') r.classList.add('fade-row');
   const warn = store.warnings.get(c.id);
   if (warn) { r.classList.add('broken'); r.title = warn; }
-  rows.set(c.id, { row: r, bar, status, dur, pre, durText: dur.textContent ?? '', preText: pre.textContent ?? '' });
+  else if (c.type === 'audio' && c.file) nm.title = c.file;
+  rows.set(c.id, { row: r, bar, status, dur, pre, durText: dur.textContent ?? '', preText: pre.textContent ?? '', badge });
 
   r.addEventListener('mousedown', (e) => {
     if ((e.target as HTMLElement).closest('input,.twisty')) return;
@@ -471,6 +482,14 @@ function tickRows(force = false): void {
     refs.row.classList.toggle('playhead', id === ph);
     refs.row.classList.toggle('auditioning', !!r?.audition);
     setState(refs, r);
+    if (refs.badge) {
+      const b = !r ? (id === ph ? 'next' : '') : r.paused ? 'paused' : r.state === 'prewait' ? 'wait' : fadeOf(r)?.kind === 'stop' ? 'stopping' : 'playing';
+      if (refs.badge.dataset.b !== b) {
+        refs.badge.dataset.b = b;
+        refs.badge.className = `st-badge ${b}`;
+        refs.badge.textContent = ({ next: 'NEXT', paused: 'PAUSE', wait: 'WAIT', stopping: 'STOPPING', playing: 'PLAY' } as Record<string, string>)[b] ?? '';
+      }
+    }
   }
 }
 

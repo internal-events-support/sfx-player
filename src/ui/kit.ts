@@ -356,6 +356,8 @@ export interface MenuItem {
   onClick?: () => void;
   disabled?: boolean;
   destructive?: boolean;
+  /** A key to show at the right, such as "Ctrl S". */
+  shortcut?: string;
 }
 /** Context menu under an anchor (or at x/y). `null` = separator. */
 export function menu(anchor: HTMLElement | { x: number; y: number }, items: (MenuItem | null)[]): void {
@@ -367,7 +369,7 @@ export function menu(anchor: HTMLElement | { x: number; y: number }, items: (Men
       m.append(h('hr'));
       continue;
     }
-    const b = h('button', { disabled: it.disabled }, it.icon ? icon(it.icon) : null, it.label);
+    const b = h('button', { disabled: it.disabled }, it.icon ? icon(it.icon) : null, it.label, it.shortcut ? h('kbd.menu-key', it.shortcut) : null);
     if (it.destructive) b.classList.add('destructive');
     b.addEventListener('click', () => {
       close();

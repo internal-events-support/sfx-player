@@ -4,7 +4,7 @@ A Windows app for playing sound at events and in theatre. It works like the audi
 
 You can run it from the app, the keyboard, a browser, a phone on the same network, MIDI, [Companion](https://github.com/internal-events-support/companion-module-neriftafu-sfxplayer), or [over HTTP and OSC](docs/remote-control.md). A lighting desk or Stream Deck that's set up for QLab can control it too.
 
-![The Edit view, with a cue list, a walk-in playlist, and the waveform of the selected cue](docs/images/app.png)
+![The Edit view of a planetarium show, with the walk-in playlist playing, the fade out next, and the waveform of the Jupiter cue](docs/images/app.png)
 
 **[Download the installer](https://github.com/internal-events-support/sfx-player/releases/latest/download/SFX-Player-Setup.exe)**
 
@@ -31,11 +31,11 @@ It never updates by itself while it's running, or as it starts, so if you have t
 
 Build the show in Edit. Drop audio files on the list or add cues from the toolbar, and set each one up in the inspector on the right. Run it in Show, where the playhead can't be moved by accident and nothing can be edited.
 
-![Show mode with the walk-in playlist fading out to stop and the next song fading in](docs/images/show.png)
+![Show mode with the walk-in playlist fading out to stop and Mars fading in](docs/images/show.png)
 
-Space is GO. It starts the cue on standby and moves the playhead to the next one. A cue can wait before it starts (pre-wait), and then start the next cue itself, either straight away (auto-continue) or when it finishes (auto-follow). The Playing list on the left has pause and stop for everything that's running. Stopping a cue fades it out over 2 seconds (Settings → Playback), and stopping it again cuts it at once. Panic fades everything out.
+Space is GO. It starts the cue on standby, marked NEXT, and moves the playhead on. Cues that are playing turn green, with PLAY or PAUSE and a progress line. A cue can wait before it starts (pre-wait), and then start the next cue itself, either straight away (auto-continue) or when it finishes (auto-follow). The Playing list on the left has pause and stop for everything that's running. Stopping a cue fades it out over 2 seconds (Settings → Playback), and stopping it again cuts it at once. Panic fades everything out.
 
-The first save makes a show folder and copies the audio into it, so the folder can be moved to another PC as it is. If a file goes missing the app says so, and finds it again if it was only moved.
+Open and save shows from the File menu. The first save makes a show folder and copies the audio into it, so the folder can be moved to another PC as it is. If a file goes missing the app says so, and finds it again if it was only moved.
 
 ### Cues
 
@@ -62,7 +62,7 @@ Files longer than ten minutes play from disk instead of being loaded into memory
 
 ### Carts
 
-![A cart of sound effects and songs in Show mode, with three of them playing](docs/images/cart.png)
+![A cart of space sound effects and planet tracks in Show mode, with three of them playing](docs/images/cart.png)
 
 A cart is a grid of buttons, for sounds you don't play in order. Click one to play it. Clicking it again while it plays can stop it, restart it or fade it out, which you set in its Triggers tab. Buttons can have hotkeys and MIDI notes, and can play only while they're held down.
 

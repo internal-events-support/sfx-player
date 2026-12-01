@@ -4,7 +4,7 @@ import { alwaysAudition, deviceChannels, outputDevices, refreshDevices, setAlway
 import { button, h, icon, iconButton, popup, segmented, toggle, typingIn } from '../kit';
 import { clearTemplate, edit, on, store } from '../store';
 import { captureMidi, describeMidi, MIDI_ACTIONS, midiInputs, midiProblem } from '../engine/triggers';
-import { matrix } from './matrix';
+import { levelField, matrix } from './matrix';
 
 const row = (label: string, ...ctrl: (HTMLElement | string)[]) => h('div.s-row', h('span.s-label', label), h('div.s-ctrl', ...ctrl));
 const section = (title: string, info: string, ...rows: HTMLElement[]) => h('section.s-section', h('div.s-head', h('h2', title), info ? h('p', info) : null), h('div.s-group', ...rows));
@@ -248,16 +248,19 @@ function patchEditor(p: Patch): HTMLElement {
       else if (v === null) delete x.routing[k.slice(2)];
       else x.routing[k.slice(2)] = v;
     }),
-    noInputLevels: true,
+    crossOnly: 'Cue output',
   });
+  const level = levelField(p.main, (v) => set((x) => (x.main = v)));
+  level.el.title = 'Everything this patch plays goes through this level. Type a level, drag up or down, or Alt-click for -inf.';
   return h('div',
     h('div.lv-actions', back),
     section(p.name, '',
       row('Name', name),
       row('Output device', dev.el),
-      row('Cue outputs', outs, h('span.s-dim', `the device has ${chans} output${chans === 1 ? '' : 's'}`))),
+      row('Cue outputs', outs, h('span.s-dim', `the device has ${chans} output${chans === 1 ? '' : 's'}`)),
+      row('Level', h('div.patch-level', level.el))),
     section('Cue output names', 'Shown over the faders in every cue’s Levels tab. Keep them short.', h('div.s-row', names)),
-    section('Routing', 'Rows are cue outputs, columns are the device’s outputs. Any cue output can feed any number of device outputs.', h('div.s-row.wide-row', route)));
+    section('Routing', 'How much of each cue output goes to each of the device’s outputs. One cue output can feed any number of them.', h('div.s-row.wide-row', route)));
 }
 
 // ---- dialog -----------------------------------------------------------------------------------------------

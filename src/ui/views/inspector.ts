@@ -264,7 +264,7 @@ function timeTab(c: Cue): HTMLElement {
   const prev = button([icon(isRunning ? 'stop' : 'play'), isRunning ? 'Stop' : 'Preview'], () => (runs.get(c.id) ? stopCue(c) : preview(c)), 'sm');
   prev.title = 'Play this cue on its own (V)';
   const addSlice = button([icon('plus'), 'Slice at cursor'], () => addMarker(c), 'sm', 'Split the slice under the cursor in two (M)');
-  out.append(h('div.wave-bar', prev, addSlice, h('span.spacer'), h('span.caption', 'Click to place the cursor · drag the white handles to trim · drag a green marker to move it, or up off the waveform to delete it')));
+  out.append(h('div.wave-bar', prev, addSlice, h('span.spacer'), h('span.wave-help', { title: 'Click to place the cursor. Drag the white handles to trim. Drag a green marker to move it, or up off the waveform to delete it.' }, icon('info'))));
   const end = c.end ?? m.duration;
   out.append(group('',
     row('Start', timeInput(c.start ?? 0, (v) => setCue(c.id, { start: Math.min(v, end - 0.01) }))),

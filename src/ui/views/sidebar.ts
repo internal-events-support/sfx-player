@@ -88,7 +88,7 @@ function activeRow(r0: Run): { el: HTMLElement; update(r: Run): void } {
   const c = r0.cue;
   const color = COLORS.find((x) => x.value === c.color)?.css ?? 'transparent';
   const bar = h('i.active-bar');
-  const time = h('div.caption.mono', { title: 'Time left (or time played, for a cue that loops forever)' });
+  const time = h('div.active-time', { title: 'Time left (or time played, for a cue that loops forever)' });
   const name = h('div.active-name', { title: cueLabel(c, store.show) }, cueLabel(c, store.show));
   const pause = iconButton('pause', () => togglePause(c), 'Pause this cue', 'plain');
   const stopB = iconButton('stop', () => stopCue(c), 'Fade this cue out and stop it (press again to stop at once)', 'plain');
@@ -98,9 +98,8 @@ function activeRow(r0: Run): { el: HTMLElement; update(r: Run): void } {
   }
   const fadeBar = h('i.fade-bar');
   const fadeText = h('span.fade-text');
-  const timeText = h('span');
-  time.append(fadeText, timeText);
-  const el = h('div.active-row', bar, fadeBar, h('span.active-stripe', { style: `background:${color}` }), pause, h('div.grow', name, time), ...extra, stopB);
+  const sub = h('div.active-sub', fadeText);
+  const el = h('div.active-row', bar, fadeBar, h('span.active-stripe', { style: `background:${color}` }), pause, h('div.grow', name, sub), time, ...extra, stopB);
   let paused: boolean | null = null;
   let fadeKind = '';
   return {
@@ -111,7 +110,9 @@ function activeRow(r0: Run): { el: HTMLElement; update(r: Run): void } {
       const t = pre ? Math.max(0, c.preWait - runElapsed(r)) : actionElapsed(r);
       const pct = pre || !Number.isFinite(total) || !total ? 0 : Math.min(100, (t / total) * 100);
       bar.style.width = `${pct}%`;
-      timeText.textContent = pre ? `wait ${fmtTime(t)}` : Number.isFinite(total) && total ? `-${fmtTime(Math.max(0, total - t))}` : fmtTime(t);
+      // Whole seconds, counting down, big enough to read from the desk.
+      const txt = pre ? `wait ${fmtTime(Math.ceil(t), false)}` : Number.isFinite(total) && total ? `-${fmtTime(Math.ceil(Math.max(0, total - t)), false)}` : fmtTime(t, false);
+      if (time.textContent !== txt) time.textContent = txt;
       // A fade in progress: what kind, how long it has left, and how far through it is.
       const f = pre ? null : fadeOf(r);
       const kind = f?.kind ?? '';

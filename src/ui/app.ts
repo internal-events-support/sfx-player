@@ -11,7 +11,7 @@ import { startMirror } from './mirror';
 import { onWebProblem, WEB } from './web';
 import { pastePropertiesSheet, renumberSheet } from './views/tools';
 import type { UpdateState } from '../shared/types';
-import { confirmSheet, everyFrame, h, icon, segmented } from './kit';
+import { confirmSheet, everyFrame, h, icon, menu, segmented } from './kit';
 import { loadDemo } from './demo';
 import { activeList, relinkMissing, addCue, copySelected, deleteSelected, edit, emit, flat, groupSelected, moveSelected, newShowFile, on, openShow, paste, redo, save, select, selected, setMode, setSelected, store, undo } from './store';
 import { addAudio, cueList, editFocused, masthead, toggleFind, toggleLoadToTime } from './views/cuelist';
@@ -59,11 +59,15 @@ function topBar(): HTMLElement {
     warn.querySelector('.pill-label')!.textContent = `${n} problem${n === 1 ? '' : 's'}`;
   });
   warn.hidden = true;
-  const file = (ic: string, fn: () => void, title: string) => {
-    const b = h('button.btn.pill.icon', { type: 'button', title }, icon(ic)) as HTMLButtonElement;
-    b.addEventListener('click', fn);
-    return b;
-  };
+  // File, as in the CasparCG client: a menu rather than a row of unlabelled icons.
+  const file = h('button.btn.pill', { type: 'button', title: 'New, open and save shows' }, icon('folder'), h('span.pill-label', 'File'), icon('chevronDown')) as HTMLButtonElement;
+  file.addEventListener('click', () => menu(file, [
+    { label: 'New show', icon: 'plus', shortcut: 'Ctrl N', onClick: () => void newShowFile() },
+    { label: 'Open…', icon: 'folder', shortcut: 'Ctrl O', onClick: () => void openShow() },
+    null,
+    { label: 'Save', icon: 'save', shortcut: 'Ctrl S', onClick: () => void save() },
+    { label: 'Save as…', icon: 'save', shortcut: 'Ctrl Shift S', onClick: () => void save(true) },
+  ]));
   const settings = h('button.btn.pill', { type: 'button', title: 'Settings (Ctrl ,)' }, icon('gear'), h('span.pill-label', 'Settings')) as HTMLButtonElement;
   settings.addEventListener('click', () => openSettings());
   const name = h('span.show-name');
@@ -73,10 +77,7 @@ function topBar(): HTMLElement {
   return h('header.topbar',
     h('div.topbar-left', h('span.app-title', 'SFX Player'), name),
     h('div.center', nav.el),
-    h('div.topbar-right', warn, updateBtn,
-      file('folder', () => void openShow(), 'Open a show (Ctrl O)'),
-      file('save', () => void save(), 'Save (Ctrl S)'),
-      settings));
+    h('div.topbar-right', warn, updateBtn, file, settings));
 }
 
 // ---- activity ----------------------------------------------------------------------------------------------
