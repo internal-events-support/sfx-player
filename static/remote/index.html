@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#383838">
+<title>Audio Player remote</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/remote.css">
+</head>
+<body>
+  <header class="r-top">
+    <div class="r-title"><strong id="show">Audio Player</strong><span class="caption" id="conn">Connecting…</span></div>
+    <label class="popup r-lists" title="Which cue list or cart to show"><select id="lists"></select></label>
+  </header>
+
+  <main id="main">
+    <section class="r-standby" id="standbyBox">
+      <button class="r-go" id="go" type="button" title="GO: play the standby cue">GO</button>
+      <div class="r-sb">
+        <div class="caption">Standby</div>
+        <div class="r-sb-name" id="standby">–</div>
+        <div class="r-sb-notes" id="notes"></div>
+      </div>
+    </section>
+
+    <div class="r-bar">
+      <button class="btn lg" id="prev" type="button" title="Move the playhead up">▲ Prev</button>
+      <button class="btn lg" id="next" type="button" title="Move the playhead down">▼ Next</button>
+      <button class="btn lg" id="pause" type="button" title="Pause or resume everything">Pause all</button>
+      <button class="btn lg danger" id="panic" type="button" title="Fade everything out and stop">Panic</button>
+    </div>
+
+    <section>
+      <h2 class="r-h">Playing</h2>
+      <div id="running" class="r-running"></div>
+    </section>
+
+    <section>
+      <h2 class="r-h" id="listTitle">Cues</h2>
+      <div id="cues" class="r-cues"></div>
+    </section>
+  </main>
+
+  <div class="r-pass" id="pass" hidden>
+    <form class="card" id="passForm">
+      <h3>Passcode</h3>
+      <p class="caption">This app needs its remote control passcode. It’s in the app’s Settings → Remote control.</p>
+      <input class="field" id="passInput" inputmode="numeric" autocomplete="off" placeholder="Passcode">
+      <button class="btn primary lg" type="submit">Connect</button>
+    </form>
+  </div>
+<script src="/remote.js"></script>
+</body>
+</html>

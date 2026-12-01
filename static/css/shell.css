@@ -1,0 +1,58 @@
+/* App shell: top bar (also the title bar) · sidebar · main · status bar. Same layout as Presentation Player. */
+
+.app #app {
+  height: 100%; display: grid;
+  grid-template: var(--topbar-h) minmax(0, 1fr) 30px / var(--sidebar-w, 268px) minmax(0, 1fr);
+  grid-template-areas: "top top" "side main" "status status";
+}
+
+/* ---------- top bar ---------- */
+.topbar {
+  grid-area: top; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 0 12px;
+  /* Windows caption buttons overlay the right edge */
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 12px);
+  background: var(--bar); border-bottom: 1px solid rgba(0,0,0,.45);
+  -webkit-app-region: drag;
+}
+.topbar button, .topbar label, .topbar input, .topbar select { -webkit-app-region: no-drag; }
+.topbar-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.topbar-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.app-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* centre: what's going on (show name + status caption) */
+.ctx { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 46vw; line-height: 1.2; }
+.ctx-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ctx-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
+
+.btn.pill.warn { color: var(--orange); border-color: rgba(255,159,10,.55); background: rgba(255,159,10,.14); }
+.btn.pill.warn:hover:not(:disabled) { background: rgba(255,159,10,.24); }
+
+/* narrower windows: pills become icons, then the app name goes */
+@media (max-width: 1180px) {
+  .topbar .btn.pill .pill-label { display: none; }
+  .topbar .btn.pill { width: 32px; padding: 0; }
+}
+@media (max-width: 900px) {
+  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .app-title { display: none; }
+}
+
+/* ---------- sidebar ---------- */
+.sidebar { grid-area: side; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid rgba(0,0,0,.4); background: var(--window-bg); }
+.side-head { flex: none; padding: 8px; }
+.side-head .btn { height: 28px; }
+.side-head kbd { margin-left: auto; }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
+.side-line { display: flex; align-items: center; justify-content: space-between; min-height: 24px; padding: 0 8px; }
+.side-title { font-size: var(--fs-sm); font-weight: 700; }
+.side-empty { margin: 2px 8px 10px; font-size: var(--fs-xs); color: var(--text-2); }
+
+/* ---------- main ---------- */
+.main { grid-area: main; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---------- status bar ---------- */
+.statusbar { grid-area: status; display: flex; align-items: center; gap: 18px; padding: 0 12px; background: var(--bar); border-top: 1px solid rgba(0,0,0,.4); font-size: var(--fs-xs); color: var(--text-2); }
+.statusbar .btn.pill { height: 20px; padding: 0 9px; font-size: var(--fs-xs); font-weight: 500; }
+
+kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,.18); color: rgba(255,255,255,.9); font: 500 var(--fs-xxs)/1.35 var(--font); }

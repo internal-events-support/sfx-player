@@ -1,0 +1,86 @@
+# Builds the Windows installer, and the files installed copies update themselves from, and adds them to the GitHub
+# Release whenever a version is cut (a v*.*.* tag, pushed or made by creating a release on GitHub). Cut a version with:
+#   npm version <patch|minor|major|x.y.z> && git push --follow-tags
+# Every installed copy then updates to it, unless it is a pre-release (v1.2.3-beta.1).
+# Run by hand without a tag for a trial build: the installer is kept on the run and nothing is released.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build, e.g. v1.0.0. Empty = trial build, nothing released'
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG || github.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check tag matches package.json version
+        if: env.TAG != ''
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "$TAG" ] || { echo "::error::Tag $TAG does not match package.json v$v"; exit 1; }
+
+      - run: npm ci
+      - run: npm run typecheck
+
+      - name: Build the installer
+        run: npm run dist
+
+      - name: Check the built app starts
+        shell: pwsh
+        run: |
+          $p = Start-Process "release\win-unpacked\Audio Player.exe" -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { throw "The app exited with $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+
+      - name: Keep the trial build
+        if: env.TAG == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: Audio-Player-trial
+          path: release/*.exe
+          retention-days: 7
+
+      # latest.yml goes last: the app looks for updates in it. The .blockmap lets it download only what changed.
+      - name: Publish to the GitHub Release
+        if: env.TAG != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=(release/Audio-Player-Setup.exe release/Audio-Player-Setup.exe.blockmap)
+          pre=() feed=(release/latest.yml)
+          if [[ "$TAG" == *-* ]]; then pre=(--prerelease) feed=(); fi
+          ls -l "${files[@]}" "${feed[@]}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            for f in "${feed[@]}"; do gh release upload "$TAG" "$f" --clobber; done
+          else
+            gh release create "$TAG" "${files[@]}" "${feed[@]}" "${pre[@]}" --verify-tag --title "Audio Player $TAG" --generate-notes
+          fi
