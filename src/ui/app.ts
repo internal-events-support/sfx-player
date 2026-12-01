@@ -12,6 +12,7 @@ import { onWebProblem, WEB } from './web';
 import { pastePropertiesSheet, renumberSheet } from './views/tools';
 import type { UpdateState } from '../shared/types';
 import { confirmSheet, h, icon, segmented } from './kit';
+import { loadDemo } from './demo';
 import { activeList, relinkMissing, addCue, copySelected, deleteSelected, edit, emit, flat, groupSelected, moveSelected, newShowFile, on, openShow, paste, redo, save, select, selected, setMode, setSelected, store, undo } from './store';
 import { addAudio, cueList, editFocused, masthead, toggleFind, toggleLoadToTime } from './views/cuelist';
 import { focusInspector, inspector } from './views/inspector';
@@ -266,6 +267,7 @@ function start(): void {
   document.addEventListener('keyup', hotkeyUp);
   // The app's window plays the show and publishes it; a browser copy follows it.
   if (!WEB) {
+    void loadDemo();
     void initMidi();
     startRemote();
     startMirror();

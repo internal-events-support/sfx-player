@@ -9,6 +9,14 @@ npm start
 
 `npm run typecheck` checks the TypeScript, and `npm run dist` builds the installer into `release/`.
 
+To have it open with a demo show each time, made from a folder of songs, put a `dev.json` next to `package.json` (it isn't committed), or set the environment variable `AUDIO_PLAYER_DEMO` to the folder:
+
+```json
+{ "demo": "C:\\Users\\you\\Music\\Test Songs" }
+```
+
+The demo show has a walk-in playlist, fades and single cues in a cue list, and a cart with every song. Installed copies never load it.
+
 ## Where things are
 
 | File | What's in it |

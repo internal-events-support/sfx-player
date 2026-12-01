@@ -520,6 +520,13 @@ export async function openShow(): Promise<void> {
   afterLoad();
 }
 
+/** Treat the show built so far as freshly opened, unsaved and with nothing to undo (for the demo show). */
+export function showLoaded(name: string): void {
+  store.name = name;
+  store.dir = null;
+  afterLoad();
+}
+
 function afterLoad(): void {
   undoStack.length = 0;
   redoStack.length = 0;

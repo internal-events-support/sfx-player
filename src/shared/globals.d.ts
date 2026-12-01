@@ -2,6 +2,8 @@ declare const __APP_VERSION__: string;
 
 interface AudioPlayerApi {
   pickFiles(): Promise<string[]>;
+  /** While developing: the audio files for the demo show, or none. */
+  demoFiles(): Promise<string[]>;
   readFile(p: string): Promise<Uint8Array>;
   exists(ps: string[]): Promise<boolean[]>;
   reveal(p: string): Promise<void>;

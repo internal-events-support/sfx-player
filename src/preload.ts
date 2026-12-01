@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 contextBridge.exposeInMainWorld('ap', {
   pickFiles: () => ipcRenderer.invoke('ap:pickFiles'),
+  demoFiles: () => ipcRenderer.invoke('ap:demoFiles'),
   readFile: (p: string) => ipcRenderer.invoke('ap:readFile', p),
   exists: (ps: string[]) => ipcRenderer.invoke('ap:exists', ps),
   reveal: (p: string) => ipcRenderer.invoke('ap:reveal', p),
