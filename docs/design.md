@@ -1,4 +1,4 @@
-# Audio Player design
+# SFX Player design
 
 A Windows cue-based audio playback app for events and theatre. It works the way QLab's audio side works ([qlab-reference.md](qlab-reference.md)), but in the look of our other apps (CasparCG Advanced Client, Google Meet ISO, Presentation Player). It uses our own name, icons and wording, and nothing copied from QLab's branding.
 
@@ -8,7 +8,7 @@ Same shell as the other apps: a top bar that is also the title bar, a sidebar, t
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ Audio Player          ( Edit | Show | Activity )            ⚠ 2  ⚙ Settings ─□×│ top bar
+│ SFX Player          ( Edit | Show | Activity )            ⚠ 2  ⚙ Settings ─□×│ top bar
 ├──────────────┬───────────────────────────────────────────┬────────────────────┤
 │ Lists        │ ┌──────┐ 12 • Storm builds                │ Inspector          │
 │ ▸ Main  ●    │ │  GO  │ Notes: wait for the door slam     │ Basics Triggers    │

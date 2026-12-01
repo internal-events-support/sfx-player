@@ -149,7 +149,7 @@ function setDirty(d: boolean): void {
   emit('saved');
 }
 function title(): void {
-  window.ap.setTitle(`${store.name}${store.dirty ? ' (edited)' : ''} · Audio Player`);
+  window.ap.setTitle(`${store.name}${store.dirty ? ' (edited)' : ''} · SFX Player`);
 }
 
 // ---- selection --------------------------------------------------------------------------------------------
@@ -510,7 +510,7 @@ export async function openShow(): Promise<void> {
     s = JSON.parse(r.json) as Show;
     if (s.app !== 'audio-player' || !Array.isArray(s.lists)) throw new Error('not a show');
   } catch {
-    await window.ap.confirm("That file isn't an Audio Player show", 'Choose the show.json inside a show folder.', ['OK']);
+    await window.ap.confirm("That file isn't an SFX Player show", 'Choose the show.json inside a show folder.', ['OK']);
     return;
   }
   store.show = upgradeShow(s);

@@ -1,6 +1,6 @@
 # Remote control
 
-You can control Audio Player from a phone, Bitfocus Companion, a Stream Deck, a lighting desk, or anything that sends HTTP, OSC or MIDI. Set it up in **Settings → Remote control** and **Settings → MIDI control**.
+You can control SFX Player from a phone, Bitfocus Companion, a Stream Deck, a lighting desk, or anything that sends HTTP, OSC or MIDI. Set it up in **Settings → Remote control** and **Settings → MIDI control**.
 
 By default only this PC can connect. To control the app from another device, turn on **Allow other devices on the network**. You can also set a **Passcode**, which other devices must give. This PC never needs it.
 

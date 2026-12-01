@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>SFX Player</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e2533"/>
+      <stop offset="1" stop-color="#0b0e13"/>
+    </linearGradient>
+    <linearGradient id="hot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5b9cf8"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+
+  <!-- app tile, as in the other apps -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="17.5" y="17.5" width="477" height="477" rx="110.5" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="3"/>
+
+  <!-- a sound effect's waveform: one big hit that dies away. Played so far in blue, the rest still to come -->
+  <g fill="url(#hot)">
+    <rect x="81" y="98" width="40" height="316" rx="20"/>
+    <rect x="143" y="134" width="40" height="244" rx="20"/>
+    <rect x="205" y="164" width="40" height="184" rx="20"/>
+  </g>
+  <g fill="#4b5a72">
+    <rect x="267" y="192" width="40" height="128" rx="20"/>
+    <rect x="329" y="214" width="40" height="84" rx="20"/>
+    <rect x="391" y="230" width="40" height="52" rx="20"/>
+  </g>
+
+  <!-- the playhead, as on the app's waveform -->
+  <rect x="251" y="108" width="10" height="296" rx="5" fill="#ffd60a"/>
+  <path d="M236 100h40l-20 22z" fill="#ffd60a"/>
+</svg>

@@ -53,7 +53,7 @@ jobs:
       - name: Check the built app starts
         shell: pwsh
         run: |
-          $p = Start-Process "release\win-unpacked\Audio Player.exe" -PassThru
+          $p = Start-Process "release\win-unpacked\SFX Player.exe" -PassThru
           Start-Sleep 15
           if ($p.HasExited) { throw "The app exited with $($p.ExitCode)" }
           Stop-Process -Id $p.Id -Force
@@ -62,7 +62,7 @@ jobs:
         if: env.TAG == ''
         uses: actions/upload-artifact@v7
         with:
-          name: Audio-Player-trial
+          name: SFX-Player-trial
           path: release/*.exe
           retention-days: 7
 
@@ -74,7 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          files=(release/Audio-Player-Setup.exe release/Audio-Player-Setup.exe.blockmap)
+          files=(release/SFX-Player-Setup.exe release/SFX-Player-Setup.exe.blockmap)
           pre=() feed=(release/latest.yml)
           if [[ "$TAG" == *-* ]]; then pre=(--prerelease) feed=(); fi
           ls -l "${files[@]}" "${feed[@]}"
@@ -82,5 +82,5 @@ jobs:
             gh release upload "$TAG" "${files[@]}" --clobber
             for f in "${feed[@]}"; do gh release upload "$TAG" "$f" --clobber; done
           else
-            gh release create "$TAG" "${files[@]}" "${feed[@]}" "${pre[@]}" --verify-tag --title "Audio Player $TAG" --generate-notes
+            gh release create "$TAG" "${files[@]}" "${feed[@]}" "${pre[@]}" --verify-tag --title "SFX Player $TAG" --generate-notes
           fi

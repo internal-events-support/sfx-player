@@ -1,4 +1,4 @@
-/* Audio Player layout. Colours, controls and cards come from tokens.css; do not fork them here. */
+/* SFX Player layout. Colours, controls and cards come from tokens.css; do not fork them here. */
 
 .show-name { color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .center { display: flex; justify-content: center; }

@@ -21,10 +21,26 @@ interface Prefs { autoUpdate: boolean; remote: RemotePrefs }
 const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
 let prefs: Prefs = { autoUpdate: true, remote: defaultRemote() };
 function loadPrefs(): void {
+  movePrefsFromAudioPlayer();
   try {
     const p = JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) as Partial<Prefs>;
     prefs = { ...prefs, ...p, remote: { ...defaultRemote(), ...(p.remote ?? {}) } };
   } catch { /* first run */ }
+}
+
+/**
+ * Up to 1.0 the app was called Audio Player and kept its settings in %APPDATA%\Audio Player. The first time SFX
+ * Player starts, it copies them (and the window's remembered choices) across. The old folder is left alone.
+ */
+function movePrefsFromAudioPlayer(): void {
+  const dir = app.getPath('userData');
+  const old = path.join(app.getPath('appData'), 'Audio Player');
+  if (fs.existsSync(path.join(dir, 'prefs.json')) || fs.existsSync(path.join(dir, 'Local Storage')) || !fs.existsSync(old)) return;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(path.join(old, 'prefs.json'))) fs.copyFileSync(path.join(old, 'prefs.json'), path.join(dir, 'prefs.json'));
+    if (fs.existsSync(path.join(old, 'Local Storage'))) fs.cpSync(path.join(old, 'Local Storage'), path.join(dir, 'Local Storage'), { recursive: true });
+  } catch { /* start with defaults */ }
 }
 
 // ---- remote control ---------------------------------------------------------------------------------------
@@ -114,7 +130,7 @@ const AUDIO = ['wav', 'aif', 'aiff', 'caf', 'mp3', 'aac', 'm4a', 'mp4', 'flac', 
 
 function createWindow(): void {
   win = new BrowserWindow({
-    width: 1500, height: 920, minWidth: 1100, minHeight: 640, title: 'Audio Player', backgroundColor: '#222222', show: false,
+    width: 1500, height: 920, minWidth: 1100, minHeight: 640, title: 'SFX Player', icon: ICON, backgroundColor: '#222222', show: false,
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#383838', symbolColor: '#e8e8e8', height: 48 },
     webPreferences: { preload: path.join(__dirname, '../preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
@@ -185,7 +201,7 @@ ipcMain.handle('ap:findFiles', async (_e, dir: string, names: string[]) => {
 
 /** Open: a show.json (or the folder holding one). */
 ipcMain.handle('ap:open', async () => {
-  const r = await dialog.showOpenDialog(win!, { title: 'Open show', properties: ['openFile'], filters: [{ name: 'Audio Player show', extensions: ['json'] }] });
+  const r = await dialog.showOpenDialog(win!, { title: 'Open show', properties: ['openFile'], filters: [{ name: 'SFX Player show', extensions: ['json'] }] });
   if (r.canceled || !r.filePaths[0]) return null;
   const file = r.filePaths[0];
   return { dir: path.dirname(file), json: await fs.promises.readFile(file, 'utf8') };
@@ -280,6 +296,9 @@ async function serveMedia(req: Request): Promise<Response> {
 }
 
 Menu.setApplicationMenu(null);
+// Its own taskbar identity and icon on Windows, rather than Electron's.
+if (process.platform === 'win32') app.setAppUserModelId('com.neriftafu.audio-player');
+const ICON = path.join(__dirname, '..', '..', 'static', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

@@ -118,7 +118,7 @@ const nothing = () => undefined;
   writeShow: () => Promise.reject(new Error('Not in a browser')),
   confirm: (message: string, detail: string, buttons: string[]) => Promise.resolve(window.confirm(`${message}\n\n${detail}`) ? 0 : buttons.length - 1),
   setDirty: nothing,
-  setTitle: (t: string) => { document.title = t.replace('Audio Player', 'Audio Player (browser)'); },
+  setTitle: (t: string) => { document.title = t.replace('SFX Player', 'SFX Player (browser)'); },
   closeNow: nothing,
   onSaveAndClose: nothing,
   pathForFile: () => '',

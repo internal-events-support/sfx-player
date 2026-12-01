@@ -71,7 +71,7 @@ function topBar(): HTMLElement {
   on('saved', renderName);
   renderName();
   return h('header.topbar',
-    h('div.topbar-left', h('span.app-title', 'Audio Player'), name),
+    h('div.topbar-left', h('span.app-title', 'SFX Player'), name),
     h('div.center', nav.el),
     h('div.topbar-right', warn, updateBtn,
       file('folder', () => void openShow(), 'Open a show (Ctrl O)'),

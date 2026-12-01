@@ -35,7 +35,7 @@ interface Hooks {
 
 const isLocal = (addr: string | undefined) => !!addr && (addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1');
 
-const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
 
 export class Remote {
   private prefs: RemotePrefs = defaultRemote();
@@ -157,6 +157,8 @@ export class Remote {
       const routes: [RegExp, (m: RegExpExecArray) => string][] = [
         [/^\/$/, () => path.join(st, 'web', 'index.html')],
         [/^\/remote\/?$/, () => path.join(st, 'remote', 'index.html')],
+        [/^\/(icon\.(?:svg|png))$/, (m) => path.join(st, m[1])],
+        [/^\/favicon\.ico$/, () => path.join(st, 'icon.ico')],
         [/^\/(remote\.(?:js|css))$/, (m) => path.join(st, 'remote', m[1])],
         [/^\/css\/([\w-]+\.css)$/, (m) => path.join(st, 'css', m[1])],
         [/^\/web\/([\w-]+\.css)$/, (m) => path.join(st, 'web', m[1])],

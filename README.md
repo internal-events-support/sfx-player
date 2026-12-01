@@ -1,4 +1,4 @@
-# Audio Player
+# SFX Player
 
 A Windows app for playing sound at events and in theatre. It works like the audio side of QLab: a cue list with GO, groups and playlists, fades, loops, carts of buttons, and timecode. Audio comes from files on this PC and goes out of any sound card Windows can use, on up to 64 outputs.
 
@@ -6,7 +6,7 @@ You can run it from the app, the keyboard, a browser, a phone on the same networ
 
 ![The Edit view, with a cue list, a walk-in playlist, and the waveform of the selected cue](docs/images/app.png)
 
-**[Download the installer](https://github.com/internal-events-support/audio-player/releases/latest/download/Audio-Player-Setup.exe)**
+**[Download the installer](https://github.com/internal-events-support/sfx-player/releases/latest/download/SFX-Player-Setup.exe)**
 
 ## Installing
 
@@ -17,7 +17,9 @@ You need:
 
 Run the installer. It doesn't need an administrator. Windows SmartScreen may warn you because the installer isn't code-signed.
 
-To remove the app use Settings → Apps in Windows. Your shows aren't touched, and the app's own settings are left in `%APPDATA%\Audio Player`.
+Up to 1.0 the app was called Audio Player. It updates to SFX Player by itself, and your settings are copied across the first time it starts.
+
+To remove the app use Settings → Apps in Windows. Your shows aren't touched, and the app's own settings are left in `%APPDATA%\SFX Player`.
 
 ### Updates
 

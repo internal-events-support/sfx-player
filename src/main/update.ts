@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { UpdateState } from '../shared/types';
 
-export const RELEASES = 'https://github.com/internal-events-support/audio-player/releases';
+export const RELEASES = 'https://github.com/internal-events-support/sfx-player/releases';
 const EVERY = 6 * 3600e3;
 
 interface Hooks {

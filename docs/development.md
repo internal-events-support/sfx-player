@@ -7,7 +7,7 @@ npm ci
 npm start
 ```
 
-`npm run typecheck` checks the TypeScript, and `npm run dist` builds the installer into `release/`.
+`npm run typecheck` checks the TypeScript, and `npm run dist` builds the installer into `release/`. The icon is drawn in `static/icon.svg`; after changing it, `npm run icons` makes `static/icon.png`, `static/icon.ico` and the sizes in `static/icons/`.
 
 To have it open with a demo show each time, made from a folder of songs, put a `dev.json` next to `package.json` (it isn't committed), or set the environment variable `AUDIO_PLAYER_DEMO` to the folder:
 
@@ -50,7 +50,7 @@ git push --follow-tags
 
 The Release workflow builds a tag like `v1.2.3` and adds these to its release a few minutes later:
 
-- `Audio-Player-Setup.exe`, the installer
+- `SFX-Player-Setup.exe`, the installer
 - its `.blockmap`, so installed copies only download what's changed
 - `latest.yml`, where they look for updates
 

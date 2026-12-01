@@ -176,7 +176,7 @@ function updatesPane(): HTMLElement {
     const now = u.ready && !u.activity ? button('Update now', () => { dialog?.close(); void window.ap.updateInstall(); }, 'sm primary') : null;
     out.replaceChildren(
       section('Updates', 'The app never updates while it is running or as it starts, only when you quit or press Update. It doesn’t look for updates while cues are playing.',
-        row(`Audio Player ${u.version}`, h('span.s-dim', state)),
+        row(`SFX Player ${u.version}`, h('span.s-dim', state)),
         u.installed ? row('', page, check, ...(now ? [now] : [])) : row('', page),
         ...(u.installed ? [row('Update automatically', sw(u.auto, (v) => void window.ap.setAutoUpdate(v).then(() => window.ap.update()).then(render)), h('span.s-dim', 'downloads in the background, installs when you quit'))] : [])));
   };
