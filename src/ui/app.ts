@@ -11,7 +11,7 @@ import { startMirror } from './mirror';
 import { onWebProblem, WEB } from './web';
 import { pastePropertiesSheet, renumberSheet } from './views/tools';
 import type { UpdateState } from '../shared/types';
-import { confirmSheet, h, icon, segmented } from './kit';
+import { confirmSheet, everyFrame, h, icon, segmented } from './kit';
 import { loadDemo } from './demo';
 import { activeList, relinkMissing, addCue, copySelected, deleteSelected, edit, emit, flat, groupSelected, moveSelected, newShowFile, on, openShow, paste, redo, save, select, selected, setMode, setSelected, store, undo } from './store';
 import { addAudio, cueList, editFocused, masthead, toggleFind, toggleLoadToTime } from './views/cuelist';
@@ -75,7 +75,7 @@ function topBar(): HTMLElement {
     h('div.center', nav.el),
     h('div.topbar-right', warn, updateBtn,
       file('folder', () => void openShow(), 'Open a show (Ctrl O)'),
-      file('download', () => void save(), 'Save (Ctrl S)'),
+      file('save', () => void save(), 'Save (Ctrl S)'),
       settings));
 }
 
@@ -134,7 +134,7 @@ function statusBar(): HTMLElement {
   on('warnings', render);
   render();
   const tcText = h('span.mono.tc', { title: 'Incoming timecode' });
-  setInterval(() => { tcText.hidden = !triggersApi.tc.text; tcText.textContent = `TC ${triggersApi.tc.text}${triggersApi.tc.running ? '' : ' (stopped)'}`; tcText.classList.toggle('stopped', !triggersApi.tc.running); }, 100);
+  everyFrame(() => { tcText.hidden = !triggersApi.tc.text; tcText.textContent = `TC ${triggersApi.tc.text}${triggersApi.tc.running ? '' : ' (stopped)'}`; tcText.classList.toggle('stopped', !triggersApi.tc.running); });
   const saved = h('span');
   on('saved', () => (saved.textContent = store.dirty ? 'Not saved' : `Saved ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`));
   return h('footer.statusbar', pills, h('span.spacer', { style: 'flex:1' }), tcText, saved, h('span', __APP_VERSION__));

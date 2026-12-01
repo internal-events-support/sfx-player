@@ -4,7 +4,7 @@ A Windows app for playing sound at events and in theatre. It works like the audi
 
 You can run it from the app, the keyboard, a browser, a phone on the same network, MIDI, [Companion](https://github.com/internal-events-support/companion-module-neriftafu-audioplayer), or [over HTTP and OSC](docs/remote-control.md). A lighting desk or Stream Deck that's set up for QLab can control it too.
 
-![The Edit view, with a cue list, a playlist and a timeline group, and the waveform of the selected cue](docs/images/app.png)
+![The Edit view, with a cue list, a walk-in playlist, and the waveform of the selected cue](docs/images/app.png)
 
 **[Download the installer](https://github.com/internal-events-support/audio-player/releases/latest/download/Audio-Player-Setup.exe)**
 
@@ -17,6 +17,8 @@ You need:
 
 Run the installer. It doesn't need an administrator. Windows SmartScreen may warn you because the installer isn't code-signed.
 
+To remove the app use Settings → Apps in Windows. Your shows aren't touched, and the app's own settings are left in `%APPDATA%\Audio Player`.
+
 ### Updates
 
 The app looks for updates when it starts and every six hours, but not while anything is playing. It downloads them in the background and installs them when you quit. To install one sooner, press Update in the top bar, and the app closes and reopens in a few seconds.
@@ -27,7 +29,7 @@ It never updates by itself while it's running, or as it starts, so if you have t
 
 Build the show in Edit. Drop audio files on the list or add cues from the toolbar, and set each one up in the inspector on the right. Run it in Show, where the playhead can't be moved by accident and nothing can be edited.
 
-![Show mode with a timeline group playing, and the next cue on standby](docs/images/show.png)
+![Show mode with the walk-in playlist fading out to stop and the next song fading in](docs/images/show.png)
 
 Space is GO. It starts the cue on standby and moves the playhead to the next one. A cue can wait before it starts (pre-wait), and then start the next cue itself, either straight away (auto-continue) or when it finishes (auto-follow). The Playing list on the left has pause and stop for everything that's running. Stopping a cue fades it out over 2 seconds (Settings → Playback), and stopping it again cuts it at once. Panic fades everything out.
 
@@ -59,7 +61,7 @@ Files longer than ten minutes play from disk instead of being loaded into memory
 
 ### Carts
 
-![A cart of sound effects in Show mode, with three of them playing](docs/images/cart.png)
+![A cart of sound effects and songs in Show mode, with three of them playing](docs/images/cart.png)
 
 A cart is a grid of buttons, for sounds you don't play in order. Click one to play it. Clicking it again while it plays can stop it, restart it or fade it out, which you set in its Triggers tab. Buttons can have hotkeys and MIDI notes, and can play only while they're held down.
 

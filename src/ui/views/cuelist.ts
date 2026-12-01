@@ -1,7 +1,7 @@
 // The masthead (GO, standby cue, notes, new-cue toolbar) and the cue list.
 import { COLORS, cueById, cueLabel, displayName, fmtTime, parseTime, TYPE_LABEL, type Cue, type CueList, type CueType } from '../../shared/types';
 import { actionElapsed, alwaysAudition, anyPaused, clearLoadTime, go, goLockedUntil, loadedTime, loadToTime, pauseAll, panic, playhead, playlistSkip, preview, release, resumeAll, runElapsed, runs, sequenceLength, setPlayhead, start, stopCue, togglePause, type Run } from '../engine/player';
-import { h, icon, menu } from '../kit';
+import { everyFrame, h, icon, menu } from '../kit';
 import { activeList, addCue, audioDuration, copySelected, cueOf, deleteSelected, edit, emit, flat, groupSelected, mediaOf, moveCues, moveToCell, numberFree, on, search, select, selected, setCue, setSelected, setTemplate, store } from '../store';
 
 export const TYPE_ICON: Record<CueType, string> = {
@@ -187,14 +187,14 @@ export function cueList(): HTMLElement {
     body.replaceChildren();
     head.hidden = isCart(list);
     wrap.classList.toggle('is-cart', isCart(list));
-    if (isCart(list)) { body.append(cartGrid(list)); tickRows(); return; }
+    if (isCart(list)) { body.append(cartGrid(list)); tickRows(true); return; }
     const ph = playhead(list);
     const items = withGroups(list);
     wrap.dataset.size = store.show.settings.rowSize;
     wrap.classList.toggle('show-mode', store.mode === 'show');
     for (const it of items) body.append(row(it.cue, it.depth, it.cue.id === ph, it));
     if (!items.length) body.append(h('div.cl-empty', store.mode === 'edit' ? 'Drop audio files here, or add a cue from the toolbar.' : 'This list is empty.'));
-    tickRows();
+    tickRows(true);
   };
   on('show', render);
   on('list', render);
@@ -223,7 +223,7 @@ export function cueList(): HTMLElement {
   });
   body.addEventListener('mousedown', (e) => { if (e.target === body) select([]); });
 
-  setInterval(tickRows, 100);
+  everyFrame(tickRows);
   render();
   return wrap;
 }
@@ -458,11 +458,15 @@ function rowMenu(c: Cue, e: MouseEvent): void {
 }
 
 // ---- live progress ----------------------------------------------------------------------------------------
-function tickRows(): void {
+/** Bring the rows' times and states up to date: every frame for playing cues, and now and then for the rest. */
+let tick = 0;
+function tickRows(force = false): void {
+  const all = ++tick % 6 === 0 || force;
   const list = activeList();
   const ph = isCart(list) ? '' : playhead(list);
   for (const [id, refs] of rows) {
     const r = runs.get(id);
+    if (!r && !all) continue;
     refs.row.classList.toggle('playhead', id === ph);
     refs.row.classList.toggle('auditioning', !!r?.audition);
     setState(refs, r);

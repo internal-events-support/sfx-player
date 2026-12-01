@@ -1,7 +1,7 @@
 // Sidebar: cue lists, then the cues that are playing now.
 import { COLORS, cueLabel, fmtTime } from '../../shared/types';
 import { actionElapsed, fadeOf, playlistSkip, runElapsed, runs, stopCue, togglePause, type Run } from '../engine/player';
-import { h, icon, iconButton, menu, promptSheet } from '../kit';
+import { everyFrame, h, icon, iconButton, menu, promptSheet } from '../kit';
 import { timecodeSheet } from './tools';
 import { addList, deleteList, edit, log, on, resizeCart, setList, store } from '../store';
 
@@ -61,7 +61,7 @@ export function sidebar(): HTMLElement {
     });
     if (els.length !== active.children.length || els.some((e, i) => active.children[i] !== e)) active.replaceChildren(...els);
   };
-  setInterval(renderActive, 150);
+  everyFrame(renderActive);
   renderActive();
 
   const addBtn = iconButton('plus', () => menu(addBtn, [

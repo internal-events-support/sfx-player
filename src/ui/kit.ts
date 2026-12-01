@@ -82,6 +82,7 @@ export const ICONS: Record<string, string> = {
   mute: S('<path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path d="m11 6 3.5 4M14.5 6 11 10"/>'),
   eyeSlash: S('<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M2 2l12 12"/>'),
   folder: S('<path d="M1.8 4.2c0-.7.5-1.2 1.2-1.2h3l1.5 1.5H13c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z"/>'),
+  save: S('<path d="M2.5 3.6c0-.6.5-1.1 1.1-1.1h7.2l2.7 2.7v7.2c0 .6-.5 1.1-1.1 1.1H3.6c-.6 0-1.1-.5-1.1-1.1z"/><path d="M5 2.5v3.2h5V2.5"/><path d="M4.8 13.5V9.6h6.4v3.9"/>'),
   download: S('<path d="M8 2v8.2M4.6 7 8 10.4 11.4 7M2.8 13.6h10.4"/>'),
   refresh: S('<path d="M13.5 8A5.5 5.5 0 1 1 11.8 4M13.5 2v3.3h-3.3"/>'),
   search: S('<circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/>'),
@@ -452,4 +453,13 @@ export function typingIn(root: Element): boolean {
   if (!a || !root.contains(a)) return false;
   if (a instanceof HTMLTextAreaElement || a.isContentEditable) return true;
   return a instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(a.type);
+}
+
+/**
+ * Run `fn` on every frame the screen draws (60 a second or more), for clocks and playing positions. Stops when
+ * `fn` returns false.
+ */
+export function everyFrame(fn: () => void | boolean): void {
+  const tick = () => { if (fn() !== false) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
 }

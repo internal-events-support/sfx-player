@@ -3,7 +3,7 @@ import { walk as walkCues, COLORS, cueById, cueLabel, defaultLevels, displayName
 import { captureMidi, describeMidi, keyCombo, listFollowsTimecode, midiInputs, midiProblem, parseTc, RESERVED_KEYS } from '../engine/triggers';
 import { customProgress } from '../engine/audio';
 import { actionElapsed, liveLevel, liveTrim, preview, runs, stopCue } from '../engine/player';
-import { button, h, icon, popup, segmented, toggle, typingIn } from '../kit';
+import { button, everyFrame, h, icon, popup, segmented, toggle, typingIn } from '../kit';
 import { absPath, activeList, audioDuration, cueOf, findByNumber, initFade, loadMedia, mediaOf, numberFree, on, selected, setCue, setSelected, store } from '../store';
 import { levelField, matrix } from './matrix';
 
@@ -439,7 +439,7 @@ function waveform(c: Cue): HTMLElement {
     if (v) { g.fillStyle = '#ffd60a'; g.fillRect(X(v.filePosition()) - 1, 0, 2, ht); }
   };
   requestAnimationFrame(draw);
-  const timer = setInterval(() => { if (!canvas.isConnected) clearInterval(timer); else if (runs.get(c.id)) draw(); }, 50);
+  everyFrame(() => { if (!canvas.isConnected) return false; if (runs.get(c.id)) draw(); });
   new ResizeObserver(() => draw()).observe(wrap);
   canvas.addEventListener('mousedown', (ev) => {
     canvas.focus();
