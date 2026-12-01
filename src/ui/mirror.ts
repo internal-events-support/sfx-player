@@ -29,6 +29,7 @@ export function liveState() {
       duration: Number.isFinite(d) ? d : null,
       filePos: r.voice ? r.voice.filePosition() : null,
       index: r.index ?? null,
+      fade: P.fadeOf(r),
     };
   });
   const heads: Record<string, string> = {};

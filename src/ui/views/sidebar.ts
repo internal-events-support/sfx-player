@@ -1,6 +1,6 @@
 // Sidebar: cue lists, then the cues that are playing now.
 import { COLORS, cueLabel, fmtTime } from '../../shared/types';
-import { actionElapsed, playlistSkip, runElapsed, runs, stopCue, togglePause, type Run } from '../engine/player';
+import { actionElapsed, fadeOf, playlistSkip, runElapsed, runs, stopCue, togglePause, type Run } from '../engine/player';
 import { h, icon, iconButton, menu, promptSheet } from '../kit';
 import { timecodeSheet } from './tools';
 import { addList, deleteList, edit, log, on, resizeCart, setList, store } from '../store';
@@ -81,6 +81,8 @@ function* flatCount(cues: { children?: unknown[] }[]): Generator<unknown> {
   for (const c of cues) { yield c; if (c.children) yield* flatCount(c.children as { children?: unknown[] }[]); }
 }
 
+const FADE_WORDS: Record<string, string> = { in: 'Fading in', out: 'Fading out', stop: 'Stopping', cross: 'Crossfading' };
+
 const cache = new Map<string, { el: HTMLElement; update(r: Run): void }>();
 function activeRow(r0: Run): { el: HTMLElement; update(r: Run): void } {
   const c = r0.cue;
@@ -94,8 +96,13 @@ function activeRow(r0: Run): { el: HTMLElement; update(r: Run): void } {
   if (c.type === 'group' && c.mode === 'playlist') {
     extra.push(iconButton('prev', () => playlistSkip(c, -1), 'Play the previous cue in this playlist', 'plain'), iconButton('next', () => playlistSkip(c, 1), 'Play the next cue in this playlist', 'plain'));
   }
-  const el = h('div.active-row', bar, h('span.active-stripe', { style: `background:${color}` }), pause, h('div.grow', name, time), ...extra, stopB);
+  const fadeBar = h('i.fade-bar');
+  const fadeText = h('span.fade-text');
+  const timeText = h('span');
+  time.append(fadeText, timeText);
+  const el = h('div.active-row', bar, fadeBar, h('span.active-stripe', { style: `background:${color}` }), pause, h('div.grow', name, time), ...extra, stopB);
   let paused: boolean | null = null;
+  let fadeKind = '';
   return {
     el,
     update(r: Run) {
@@ -104,7 +111,23 @@ function activeRow(r0: Run): { el: HTMLElement; update(r: Run): void } {
       const t = pre ? Math.max(0, c.preWait - runElapsed(r)) : actionElapsed(r);
       const pct = pre || !Number.isFinite(total) || !total ? 0 : Math.min(100, (t / total) * 100);
       bar.style.width = `${pct}%`;
-      time.textContent = pre ? `wait ${fmtTime(t)}` : Number.isFinite(total) && total ? `-${fmtTime(Math.max(0, total - t))}` : fmtTime(t);
+      timeText.textContent = pre ? `wait ${fmtTime(t)}` : Number.isFinite(total) && total ? `-${fmtTime(Math.max(0, total - t))}` : fmtTime(t);
+      // A fade in progress: what kind, how long it has left, and how far through it is.
+      const f = pre ? null : fadeOf(r);
+      const kind = f?.kind ?? '';
+      if (kind !== fadeKind) {
+        fadeKind = kind;
+        el.classList.remove('fade-in', 'fade-out', 'fade-stop', 'fade-cross');
+        if (kind) el.classList.add(`fade-${kind}`);
+        fadeText.replaceChildren(...(kind ? [icon('fade'), FADE_WORDS[kind]] : []));
+        stopB.classList.toggle('now', kind === 'stop');
+        stopB.title = kind === 'stop' ? 'Stop this cue at once' : 'Fade this cue out and stop it (press again to stop at once)';
+      }
+      if (f) {
+        fadeText.lastChild!.textContent = `${FADE_WORDS[f.kind]} ${f.left.toFixed(1)} s`;
+        fadeBar.style.width = `${Math.min(100, f.progress * 100)}%`;
+        el.style.setProperty('--fade', String(f.kind === 'in' ? f.progress : f.kind === 'cross' ? 1 : 1 - f.progress));
+      }
       if (paused !== r.paused) {
         paused = r.paused;
         el.classList.toggle('paused', r.paused);

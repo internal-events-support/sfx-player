@@ -294,6 +294,7 @@ function runInfo(c: Cue) {
     duration: Number.isFinite(d) ? Math.round(d * 10) / 10 : null,
     remaining: Number.isFinite(d) ? Math.max(0, Math.round((d - el) * 10) / 10) : null,
     audition: r.audition,
+    fade: (() => { const f = P.fadeOf(r); return f ? { kind: f.kind, left: Math.round(f.left * 10) / 10 } : null; })(),
   };
 }
 

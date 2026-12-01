@@ -3,7 +3,7 @@
 import { cueById, cueLabel, locate, walk, type Cue, type CueList, type Patch } from '../../shared/types';
 import { absPath, audioDuration, emit, log, setDeviceCheck, setMediaLoader, store, type MediaInfo } from '../store';
 import { decode, forget, isDecoded, PatchOut, peaks, Voice } from './audio';
-import type { Streamed } from './voice';
+import { builtInFade, type Streamed } from './voice';
 import { onMirror, send, WEB } from '../web';
 
 // ---- output patches ---------------------------------------------------------------------------------------
@@ -114,7 +114,7 @@ class Timer {
 export type RunState = 'prewait' | 'running' | 'paused' | 'done';
 export interface Run {
   /** In a browser copy: the app's figures for this cue, and when they arrived. */
-  web?: { elapsed: number; runElapsed: number; at: number };
+  web?: { elapsed: number; runElapsed: number; at: number; fade?: FadeStatus | null };
   cue: Cue;
   state: RunState;
   paused: boolean;
@@ -652,6 +652,7 @@ function runFade(r: Run, target: Cue | null, offset = 0): void {
       v.fadeParam(key, to, dur, f.shape, f.custom);
     }
     if (f.rate !== undefined && f.rate !== null) v.fadeRate(f.rate, dur, f.shape === 'linear' ? 'linear' : 's');
+    if (f.stopWhenDone) v.markStopping();
   }
   r.timers.push(new Timer(dur * 1000, () => {
     if (f.stopWhenDone) for (const t of targets) stopRun(t);
@@ -799,11 +800,48 @@ function stopRun(r: Run, fade = 0): void {
     r.actionDone = true;
     r.voice.onEnd = () => finish(r);
     r.voice.stop(fade);
+    changed();
     return;
   }
   r.voice?.stop(0);
   r.actionDone = true;
   finish(r);
+}
+
+export type FadeStatus = { kind: 'in' | 'out' | 'stop' | 'cross'; left: number; progress: number };
+
+/**
+ * The fade a playing cue is in, for showing it. A group sums up the cues in it: all stopping is a stop, some fading
+ * in while others fade out (a playlist crossfading) is a crossfade.
+ */
+export function fadeOf(r: Run): FadeStatus | null {
+  if (r.paused || r.state === 'done') return null;
+  if (WEB) {
+    // The app's figure, carried on from when it arrived; or an audio cue's own fade, worked out here.
+    const f = r.web?.fade;
+    if (f) {
+      const total = f.progress < 1 ? f.left / (1 - f.progress) : f.left;
+      const left = f.left - (now() - r.web!.at) / 1000;
+      if (left > 0) return { kind: f.kind, left, progress: total > 0 ? 1 - left / total : 1 };
+    }
+    return r.cue.type === 'audio' ? builtInFade(r.cue, actionElapsed(r), r.duration) : null;
+  }
+  if (r.voice) return r.voice.fadeStatus();
+  const voiced: Run[] = [];
+  const walkRuns = (x: Run) => { for (const k of x.children) { if (k.voice) voiced.push(k); else walkRuns(k); } };
+  walkRuns(r);
+  const fs = voiced.map((k) => k.voice!.fadeStatus());
+  const on = fs.filter((f): f is NonNullable<typeof f> => !!f);
+  if (!on.length) return null;
+  const left = Math.max(...on.map((f) => f.left));
+  const progress = Math.min(...on.map((f) => f.progress));
+  if (on.length === fs.length && on.every((f) => f.kind === 'stop')) return { kind: 'stop', left, progress };
+  const ins = on.some((f) => f.kind === 'in');
+  const outs = on.some((f) => f.kind !== 'in');
+  if (ins && outs) return { kind: 'cross', left, progress };
+  // Only some of the group fading out: the group as a whole carries on.
+  if (outs && on.length < fs.length) return null;
+  return { kind: ins ? 'in' : on.every((f) => f.kind === 'stop') ? 'stop' : 'out', left, progress };
 }
 
 /** How long a stop fades out for. */
@@ -949,7 +987,7 @@ export function liveTrim(c: Cue): void {
 }
 
 // ---- browser copies: what's playing, from the app ----------------------------------------------------------
-interface LiveRun { id: string; state: RunState; paused: boolean; audition: boolean; elapsed: number; runElapsed: number; duration: number | null; filePos: number | null; index: number | null }
+interface LiveRun { id: string; state: RunState; paused: boolean; audition: boolean; elapsed: number; runElapsed: number; duration: number | null; filePos: number | null; index: number | null; fade?: FadeStatus | null }
 interface Live {
   runs: LiveRun[];
   heads: Record<string, string>;
@@ -972,7 +1010,7 @@ if (WEB) {
         cue, state: x.state, paused: x.paused, t0: 0, pausedFor: 0, pauseStart: 0, actionAt: 0, duration: dur,
         timers: [], children: new Set(), pendingNext: false, actionDone: false, noContinue: false, audition: x.audition, offset: 0, pre: 0,
       };
-      Object.assign(r, { cue, state: x.state, paused: x.paused, audition: x.audition, duration: dur, index: x.index ?? undefined, web: { elapsed: x.elapsed, runElapsed: x.runElapsed, at } });
+      Object.assign(r, { cue, state: x.state, paused: x.paused, audition: x.audition, duration: dur, index: x.index ?? undefined, web: { elapsed: x.elapsed, runElapsed: x.runElapsed, at, fade: x.fade ?? null } });
       // Enough of a voice for the waveform's playing position and the time left.
       if (cue.type === 'audio') {
         const pos0 = x.filePos ?? 0;

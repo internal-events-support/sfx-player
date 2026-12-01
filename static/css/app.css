@@ -18,8 +18,24 @@
 .active-row { position: relative; display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 10px; border-radius: var(--r-sm); background: var(--panel); overflow: hidden; }
 .active-bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(48,209,88,.18); pointer-events: none; }
 .active-row.paused .active-bar { background: rgba(255,214,10,.18); }
+/* A fade in progress: a strip along the bottom fills as it goes, a label says which way and how long is left,
+   and the name dims as it fades out (or brightens as it fades in). */
+.fade-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; pointer-events: none; display: none; }
+.active-row[class*='fade-'] .fade-bar { display: block; }
+.active-row.fade-in .fade-bar { background: var(--blue); }
+.active-row.fade-out .fade-bar, .active-row.fade-cross .fade-bar { background: var(--orange); }
+.active-row.fade-stop .fade-bar { background: var(--red); }
+.fade-text { display: none; align-items: center; gap: 3px; margin-right: 6px; font-family: var(--font, inherit); font-weight: 600; }
+.active-row[class*='fade-'] .fade-text { display: inline-flex; }
+.fade-text .ico { width: 12px; height: 12px; }
+.active-row.fade-in .fade-text { color: var(--blue); }
+.active-row.fade-in .fade-text .ico { transform: scaleX(-1); }
+.active-row.fade-out .fade-text, .active-row.fade-cross .fade-text { color: var(--orange); }
+.active-row.fade-stop .fade-text { color: var(--red); }
+.active-row.fade-out .active-name, .active-row.fade-stop .active-name, .active-row.fade-in .active-name { opacity: calc(.45 + .55 * var(--fade, 1)); }
+.active-row .icon-btn.now { color: var(--red); }
 .active-stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
-.active-row > *:not(.active-bar):not(.active-stripe) { position: relative; }
+.active-row > *:not(.active-bar):not(.active-stripe):not(.fade-bar) { position: relative; }
 .active-name { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- main ---------- */

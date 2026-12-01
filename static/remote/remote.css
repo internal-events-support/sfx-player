@@ -41,3 +41,8 @@ main { padding: 12px 16px; display: flex; flex-direction: column; gap: 14px; max
 .r-pass { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(0,0,0,.6); padding: 16px; }
 .r-pass .card { width: 100%; max-width: 340px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .r-pass .field { height: 40px; font-size: 18px; }
+
+/* A fade in progress: the time becomes what it's doing and how long is left. */
+.r-row.fading .t { color: var(--orange, #ff9f0a); font-weight: 600; }
+.r-row.fading-in .t { color: var(--blue, #4793f1); }
+.r-row.stopping .t { color: var(--red, #ff453a); }

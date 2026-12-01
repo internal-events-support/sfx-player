@@ -68,11 +68,11 @@
         const pb = el('button', 'btn', 'II');
         pb.onclick = () => send(`cueid/${r.id}/togglePause`);
         const sb = el('button', 'btn', '■');
-        sb.title = 'Fade out and stop';
-        sb.onclick = () => send(`cueid/${r.id}/panic`);
+        sb.title = 'Fade out and stop (again to stop at once)';
+        sb.onclick = () => send(`cueid/${r.id}/stop`);
         const t = el('span', 't');
         row.append(bar, pb, el('span', 'nm', r.label), t, sb);
-        runRows.set(r.id, { row, bar, pb, t });
+        runRows.set(r.id, { row, bar, pb, t, sb });
         return row;
       }) : [el('div', 'r-empty', 'Nothing is playing.')]));
     }
@@ -82,9 +82,14 @@
       x.row.classList.toggle('paused', r.state === 'paused');
       x.pb.textContent = r.state === 'paused' ? '▶' : 'II';
       x.bar.style.width = pct(r);
-      x.t.textContent = timeOf(r);
+      const f = r.fade;
+      x.row.classList.toggle('fading', !!f);
+      x.row.classList.toggle('stopping', f?.kind === 'stop');
+      x.row.classList.toggle('fading-in', f?.kind === 'in');
+      x.t.textContent = f ? `${FADE_WORDS[f.kind]} ${f.left.toFixed(1)} s` : timeOf(r);
     }
   }
+  const FADE_WORDS = { in: 'Fading in', out: 'Fading out', stop: 'Stopping', cross: 'Crossfading' };
 
   let cueSig = null;
   let cueRows = new Map();

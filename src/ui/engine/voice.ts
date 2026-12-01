@@ -53,6 +53,8 @@ export class Voice {
   state: 'playing' | 'paused' | 'done' = 'playing';
   onEnd: () => void = () => undefined;
   private stopTimer = 0;
+  /** The level fade in progress (from a Fade cue or a stop), for showing it: audio clock start, length, direction. */
+  private levelFade: { t0: number; dur: number; out: boolean; stopping: boolean } | null = null;
   private readonly mute: boolean;
 
   constructor(readonly cue: Cue, source: AudioBuffer | Streamed, readonly out: PatchOut, private settings: () => Settings, opts: { mute?: boolean } = {}) {
@@ -399,6 +401,7 @@ export class Voice {
     if (this.state === 'done') return;
     if (fade > 0 && this.state === 'playing') {
       this.fadeParam('main', null, fade, 's');
+      this.markStopping();
       clearTimeout(this.stopTimer);
       this.stopTimer = window.setTimeout(() => this.stop(0), fade * 1000 + 20);
       return;
@@ -459,11 +462,34 @@ export class Voice {
     const curve = fadeCurve(from, to, shape, this.settings().minDb, 128, custom);
     for (const p of this.params(key)) ramp(p, this.out.ctx, curve, this.out.ctx.currentTime, dur);
     this.setLiveValue(key, to);
+    // The main level says which way the fade goes; other levels only count when main isn't fading.
+    const out = to === null || (from !== null && to < from);
+    if (dur > 0 && (key === 'main' || !this.levelFade || this.out.ctx.currentTime >= this.levelFade.t0 + this.levelFade.dur)) {
+      this.levelFade = { t0: this.out.ctx.currentTime, dur, out, stopping: false };
+    }
+  }
+
+  /** The fade in progress will stop this cue when it ends. */
+  markStopping(): void {
+    if (this.levelFade) { this.levelFade.stopping = true; this.levelFade.out = true; }
+  }
+
+  /**
+   * The fade this voice is in now, if any: a Fade cue or a stop fading it, or its own fade in or out. `left` is
+   * seconds to go and `progress` 0 to 1.
+   */
+  fadeStatus(): { kind: 'in' | 'out' | 'stop'; left: number; progress: number } | null {
+    if (this.state !== 'playing') return null;
+    const now = this.out.ctx.currentTime;
+    const f = this.levelFade;
+    if (f && now < f.t0 + f.dur) return { kind: f.stopping ? 'stop' : f.out ? 'out' : 'in', left: f.t0 + f.dur - now, progress: Math.max(0, (now - f.t0) / f.dur) };
+    return builtInFade(this.cue, this.elapsed(), this.duration);
   }
 
   /** Set a level at once (live editing while it plays). */
   setLevel(key: string, v: Db): void {
     const g = dbToGain(v, this.settings().minDb);
+    if (key === 'main') this.levelFade = null;
     for (const p of this.params(key)) {
       p.cancelScheduledValues(this.out.ctx.currentTime);
       p.setTargetAtTime(g, this.out.ctx.currentTime, 0.01);
@@ -475,4 +501,13 @@ export class Voice {
     if (this.mute) return;
     this.trimG.forEach((g, o) => g.gain.setTargetAtTime(Math.pow(10, (main + (outs[o] ?? 0)) / 20), this.out.ctx.currentTime, 0.01));
   }
+}
+
+/** An audio cue's own fade in or out at `t` seconds into its action of `T`, if it's in one. */
+export function builtInFade(cue: Cue, t: number, T: number): { kind: 'in' | 'out'; left: number; progress: number } | null {
+  const fi = Math.max(0, cue.fadeIn ?? 0);
+  const fo = Number.isFinite(T) ? Math.min(Math.max(0, cue.fadeOut ?? 0), T) : 0;
+  if (fi > 0 && t >= 0 && t < fi) return { kind: 'in', left: fi - t, progress: t / fi };
+  if (fo > 0 && t > T - fo && t < T) return { kind: 'out', left: T - t, progress: (t - (T - fo)) / fo };
+  return null;
 }
