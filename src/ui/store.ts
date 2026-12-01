@@ -265,13 +265,18 @@ export function freeCell(list: CueList, also: Cue[] = []): number {
   return -1;
 }
 
-/** A new fade starts with the target's shape and nothing active. */
+/**
+ * A fade given a (new) target takes the target's channel levels to start from, as those belong to one target. Its
+ * main level, and whether that fades, are kept: a fade-out stays a fade-out whichever cue it targets.
+ */
 export function initFade(c: Cue): void {
   const t = cueById(store.show, c.target);
   if (!t || !c.fade) return;
   const src = t.levels ?? defaultLevels(2, 2);
-  c.fade.levels = JSON.parse(JSON.stringify(src));
-  c.fade.active = {};
+  const main = c.fade.levels.main;
+  const mainFades = !!c.fade.active.main;
+  c.fade.levels = { ...JSON.parse(JSON.stringify(src)), main };
+  c.fade.active = mainFades ? { main: true } : {};
 }
 
 export function deleteSelected(): void {
