@@ -190,7 +190,8 @@ kbd { font: 500 var(--fs-xxs) var(--font); color: var(--text-2); background: rgb
 .s-row.wide-row { display: block; padding: 8px 0; }
 
 /* ---------- activity ---------- */
-.activity { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 24px; max-width: 900px; }
+.activity { min-width: 0; }
+.activity .s-log-list { max-height: 360px; overflow-y: auto; }
 .s-log-list { background: var(--panel); border-radius: var(--r-md); padding: 6px 0; font: var(--fs-sm) var(--mono); max-height: 50vh; overflow-y: auto; user-select: text; }
 .s-log-row { display: flex; gap: 12px; padding: 2px 12px; }
 .s-log-row .t { color: var(--text-3); flex: none; }

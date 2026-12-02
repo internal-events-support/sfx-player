@@ -27,7 +27,7 @@ export const store = {
   /** The last cue clicked (the inspector shows it). */
   focus: '' as string,
   list: '' as string,
-  mode: 'edit' as 'edit' | 'show' | 'activity',
+  mode: 'edit' as 'edit' | 'show',
   media: new Map<string, MediaInfo>(),
   missing: new Set<string>(),
   warnings: new Map<string, string>(),
