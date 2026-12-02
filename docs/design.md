@@ -8,7 +8,7 @@ Same shell as the other apps: a top bar that is also the title bar, a sidebar, t
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ SFX Player          ( Edit | Show | Activity )            ⚠ 2  ⚙ Settings ─□×│ top bar
+│ SFX Player          ( Edit | Show )                       ⚠ 2  ⚙ Settings ─□×│ top bar
 ├──────────────┬───────────────────────────────────────────┬────────────────────┤
 │ Lists        │ ┌──────┐ 12 • Storm builds                │ Inspector          │
 │ ▸ Main  ●    │ │  GO  │ Notes: wait for the door slam     │ Basics Triggers    │
@@ -26,9 +26,9 @@ Same shell as the other apps: a top bar that is also the title bar, a sidebar, t
 
 **Top bar:**
 
-- The app name, then the **Edit / Show / Activity** tabs (as in CasparCG).
+- The app name, then the **Edit / Show** tabs (as in CasparCG).
 - On the right:
-  - A warnings pill (orange, only when something is broken).
+  - A warnings pill (orange, only when something is broken), which opens Settings → Activity.
   - Update and Restart-to-apply pills, as in the other apps.
   - Settings.
   - The window buttons.
@@ -61,9 +61,9 @@ Same shell as the other apps: a top bar that is also the title bar, a sidebar, t
 - Remote-control status.
 - Save state, and the version.
 
-**Activity tab:** Warnings (broken cues, missing devices, with "Go to cue"), then the log (cue starts, OSC and MIDI in and out), as in CasparCG's Activity tab.
+**Activity (a page of Settings):** Warnings (broken cues, missing devices, with "Go to cue"), then the log (cue starts, OSC and MIDI in and out), as in CasparCG.
 
-**Settings dialog:** General, Files, Display, Keyboard, Audio outputs (the patch list and patch editor), Audition, Cue templates, Remote control (OSC and HTTP, passcodes), MIDI, and Updates.
+**Settings dialog:** General, Files, Display, Keyboard, Audio outputs (the patch list and patch editor), Audition, Cue templates, Remote control (OSC and HTTP, passcodes), MIDI, Activity, and Updates.
 
 ## Keyboard (Windows)
 

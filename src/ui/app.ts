@@ -1,4 +1,4 @@
-// App shell: top bar (also the title bar) with Edit / Show / Activity, sidebar, cue list with the inspector,
+// App shell: top bar (also the title bar) with Edit / Show, sidebar, cue list with the inspector,
 // status bar, and the keyboard.
 import { cueById, cueLabel, upgradeShow } from '../shared/types';
 import * as player from './engine/player';
@@ -49,10 +49,10 @@ async function askUpdate(): Promise<void> {
 
 // ---- top bar -----------------------------------------------------------------------------------------------
 function topBar(): HTMLElement {
-  const nav = segmented([{ value: 'edit', label: 'Edit' }, { value: 'show', label: 'Show' }, { value: 'activity', label: 'Activity' }], store.mode, (v) => setMode(v as typeof store.mode));
+  const nav = segmented([{ value: 'edit', label: 'Edit' }, { value: 'show', label: 'Show' }], store.mode, (v) => setMode(v as typeof store.mode));
   on('mode', () => nav.set(store.mode));
   const warn = h('button.btn.pill.warn', { type: 'button', title: 'Problems in this show' }, icon('warn'), h('span.pill-label')) as HTMLButtonElement;
-  warn.addEventListener('click', () => setMode('activity'));
+  warn.addEventListener('click', () => openSettings('activity'));
   on('warnings', () => {
     const n = store.warnings.size;
     warn.hidden = !n;
@@ -78,46 +78,6 @@ function topBar(): HTMLElement {
     h('div.topbar-left', h('span.app-title', 'SFX Player'), name),
     h('div.center', nav.el),
     h('div.topbar-right', warn, updateBtn, file, settings));
-}
-
-// ---- activity ----------------------------------------------------------------------------------------------
-function activity(): HTMLElement {
-  const warnings = h('div.group');
-  const logList = h('div.s-log-list');
-  const renderWarnings = () => {
-    const items = [...store.warnings.entries()];
-    if (!items.length) { warnings.replaceChildren(h('div.group-row', h('span.dot.ok'), h('span', 'Nothing wrong in this show.'))); return; }
-    warnings.replaceChildren(...items.map(([id, text]) => {
-      const c = cueById(store.show, id);
-      const goTo = h('button.btn.sm', { type: 'button' }, 'Go to cue') as HTMLButtonElement;
-      goTo.addEventListener('click', () => {
-        const list = store.show.lists.find((l) => flat(l, true).some((f) => f.cue.id === id));
-        if (list) store.list = list.id;
-        setMode('edit');
-        emit('list');
-        select([id]);
-      });
-      return h('div.group-row', h('span.dot.bad'), h('div.grow', h('div', cueLabel(c, store.show)), h('div.caption', text)), goTo);
-    }));
-  };
-  const renderLog = () => {
-    const near = logList.scrollTop + logList.clientHeight > logList.scrollHeight - 40;
-    logList.replaceChildren(...store.log.slice(-400).map((l) => h('div.s-log-row' + (l.bad ? '.lv-error' : ''), h('span.t', new Date(l.t).toLocaleTimeString('en-GB')), h('span.m', l.text))));
-    if (near) logList.scrollTop = logList.scrollHeight;
-  };
-  on('warnings', renderWarnings);
-  on('log', renderLog);
-  renderWarnings();
-  renderLog();
-  const relink = h('button.btn.sm', { type: 'button', title: 'Choose a folder to look in (and its subfolders) for audio files that have gone missing' }, icon('search'), 'Find missing audio…') as HTMLButtonElement;
-  relink.addEventListener('click', async () => {
-    const r = await relinkMissing();
-    if (r) toast(r.found ? `Found ${r.found} file${r.found === 1 ? '' : 's'}${r.missing ? `; ${r.missing} still missing` : ''}` : 'None of the missing files were in that folder');
-  });
-  const syncRelink = () => (relink.hidden = !store.missing.size);
-  on('warnings', syncRelink);
-  syncRelink();
-  return h('section.activity', h('div.act-head', h('h2.section-title', 'Problems'), relink), warnings, h('h2.section-title', { style: 'margin-top:18px' }, 'Log'), logList);
 }
 
 // ---- status bar --------------------------------------------------------------------------------------------
@@ -240,13 +200,8 @@ function keys(e: KeyboardEvent): void {
 function start(): void {
   const root = document.getElementById('app')!;
   const showView = h('div.main-split', h('div.list-col', masthead(), cueList()), inspector());
-  const act = activity();
-  const main = h('main.main', showView, act);
-  const sync = () => {
-    act.hidden = store.mode !== 'activity';
-    showView.hidden = store.mode === 'activity';
-    document.body.dataset.mode = store.mode;
-  };
+  const main = h('main.main', showView);
+  const sync = () => { document.body.dataset.mode = store.mode; };
   on('mode', sync);
   sync();
   root.append(topBar(), sidebar(), main, statusBar());

@@ -6,6 +6,7 @@ import { button, h, icon, iconButton, popup, segmented, toggle, typingIn } from 
 import { clearTemplate, edit, on, store } from '../store';
 import { captureMidi, describeMidi, MIDI_ACTIONS, midiInputs, midiProblem } from '../engine/triggers';
 import { levelField, matrix } from './matrix';
+import { activityPane } from './activity';
 
 const row = (label: string, ...ctrl: (HTMLElement | string)[]) => h('div.s-row', h('span.s-label', label), h('div.s-ctrl', ...ctrl));
 const section = (title: string, info: string, ...rows: HTMLElement[]) => h('section.s-section', h('div.s-head', h('h2', title), info ? h('p', info) : null), h('div.s-group', ...rows));
@@ -37,6 +38,7 @@ const PANES: { id: string; label: string; icon: string; build: () => HTMLElement
   { id: 'display', label: 'Display', icon: 'list', build: displayPane },
   { id: 'files', label: 'Saving', icon: 'folder', build: filesPane },
   { id: 'keys', label: 'Keyboard', icon: 'doc', build: keysPane },
+  { id: 'activity', label: 'Activity', icon: 'warn', build: () => activityPane(() => dialog?.close()) },
   { id: 'updates', label: 'Updates', icon: 'download', build: updatesPane },
 ];
 
