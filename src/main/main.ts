@@ -3,7 +3,10 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } f
 import fs from 'fs';
 import path from 'path';
 import { defaultRemote, Remote, type RemotePrefs } from './remote';
-import { mayStart, RELEASES, Updater } from './update';
+import { appIcon, setAppId } from '@neriftafu/app-core/main/platform';
+import { mayStart, releasesPage, Updater } from '@neriftafu/app-core/main/updater';
+
+const RELEASES = releasesPage('sfx-player');
 
 // An update is being installed: let the installer open the app when it has finished.
 if (!mayStart()) app.exit(0);
@@ -296,9 +299,9 @@ async function serveMedia(req: Request): Promise<Response> {
 }
 
 Menu.setApplicationMenu(null);
-// Its own taskbar identity and icon on Windows, rather than Electron's.
-if (process.platform === 'win32') app.setAppUserModelId('com.neriftafu.audio-player');
-const ICON = path.join(__dirname, '..', '..', 'static', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+// Its own taskbar identity and icon, rather than Electron's.
+setAppId('com.neriftafu.audio-player', 'sfx-player');
+const ICON = appIcon(path.join(__dirname, '..', '..', 'static'));
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -313,7 +316,7 @@ else {
       busy: () => busy,
       changed: (st) => { win?.webContents.send('ap:updateState', { ...st, auto: prefs.autoUpdate }); remote.mirrorPublish('update', JSON.stringify({ ...st, auto: prefs.autoUpdate })); },
       log: (dir, t) => win?.webContents.send('ap:log', t, dir === 'err'),
-    });
+    }, { testFeedEnv: 'AUDIO_PLAYER_UPDATES' });
     updater.start();
     remote.apply(prefs.remote);
     createWindow();

@@ -3,3 +3,6 @@ dist/
 *.log
 release/
 dev.json
+static/css/tokens.css
+static/css/settings.css
+static/css/window.css

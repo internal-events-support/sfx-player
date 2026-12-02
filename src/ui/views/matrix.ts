@@ -1,6 +1,6 @@
 // Level fields and the matrix mixer grid (cue levels, fade levels, patch routing).
 import { fmtDb, parseDb, type Db } from '../../shared/types';
-import { h } from '../kit';
+import { h } from '@neriftafu/app-core/ui/kit';
 import { store } from '../store';
 
 /**

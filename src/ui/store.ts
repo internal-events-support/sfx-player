@@ -1,4 +1,5 @@
 // The open show: editing (with undo), selection, the active list, saving and warnings.
+import { basename, isAbsolute, join, relativeInside } from '@neriftafu/app-core/shared/paths';
 import { cueById, cueLabel, defaultLevels, locate, newCue, newShow, TARGETED, templateOf, uid, upgradeShow, walk, type Cue, type CueList, type CueType, type Show } from '../shared/types';
 import { clientId, onMirror, send, WEB } from './web';
 
@@ -404,8 +405,8 @@ export function numberFree(n: string, except: string): boolean {
 /** Absolute path of a cue's file (show files are stored relative to the show folder). */
 export function absPath(file: string): string {
   if (!file) return '';
-  if (/^[a-z]:[\\/]|^[\\/]{2}|^\//i.test(file)) return file;
-  return store.dir ? `${store.dir}\\${file.replace(/\//g, '\\')}` : file;
+  if (isAbsolute(file)) return file;
+  return store.dir ? join(store.dir, file) : file;
 }
 
 /** Set by the engine: decodes a cue's file and reports its info. */
@@ -520,7 +521,7 @@ export async function openShow(): Promise<void> {
   }
   store.show = upgradeShow(s);
   store.dir = r.dir;
-  store.name = r.dir.split(/[\\/]/).pop() || 'Show';
+  store.name = basename(r.dir) || 'Show';
   store.media.clear();
   afterLoad();
 }
@@ -572,14 +573,14 @@ export async function save(as = false): Promise<boolean> {
       for (const c of walk(l.cues)) {
         if (!c.file) continue;
         const abs = absPath(c.file);
-        const inside = dir && abs.toLowerCase().startsWith(dir.toLowerCase() + '\\');
-        if (inside && store.dir === dir) { c.file = abs.slice(dir.length + 1).replace(/\\/g, '/'); continue; }
+        const inside = dir ? relativeInside(dir, abs) : null;
+        if (inside !== null && store.dir === dir) { c.file = inside; continue; }
         if (store.missing.has(abs)) continue;
         try {
           const rel = await window.ap.importMedia(dir, abs);
           const info = store.media.get(abs);
           c.file = rel;
-          if (info) store.media.set(`${dir}\\${rel.replace(/\//g, '\\')}`, info);
+          if (info) store.media.set(join(dir, rel), info);
         } catch (e) {
           log(`Couldn't copy ${abs} into the show folder: ${String(e)}`, true);
         }
@@ -587,7 +588,7 @@ export async function save(as = false): Promise<boolean> {
     }
     await window.ap.writeShow(dir, JSON.stringify(s, null, 1), s.settings.backups);
     store.dir = dir;
-    store.name = dir.split(/[\\/]/).pop() || 'Show';
+    store.name = basename(dir) || 'Show';
     setDirty(false);
     title();
     log('Saved');
@@ -726,13 +727,13 @@ export async function relinkMissing(): Promise<{ found: number; missing: number 
   const dir = await window.ap.pickFolder();
   if (!dir) return null;
   const want = [...store.missing];
-  const names = [...new Set(want.map((p) => p.split(/[\\/]/).pop()!))];
+  const names = [...new Set(want.map((p) => basename(p)))];
   const hits = await window.ap.findFiles(dir, names);
   let found = 0;
   edit((s) => {
     for (const l of s.lists) for (const c of walk(l.cues)) {
       if (!c.file || !store.missing.has(absPath(c.file))) continue;
-      const hit = hits[c.file.split(/[\\/]/).pop()!];
+      const hit = hits[basename(c.file)];
       if (hit) { c.file = hit; found++; }
     }
   });

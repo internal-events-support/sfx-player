@@ -336,18 +336,7 @@ export function displayName(c: Cue, show?: Show): string {
 }
 
 // ---- updates ------------------------------------------------------------------------------------------------
-export interface UpdateState {
-  /** Installed, so it can update itself. */
-  installed: boolean;
-  version: string;
-  activity: '' | 'checking' | 'downloading';
-  percent: number;
-  /** The version that is downloaded and can be installed. */
-  ready: string;
-  /** When it last looked. 0 = not yet. */
-  checked: number;
-  error: string;
-}
+export type { UpdateState } from '@neriftafu/app-core/shared/update';
 
 /** What a cue passes on as the default for new cues of its type: its settings, not what makes it this cue. */
 export function templateOf(c: Cue): Partial<Cue> {
