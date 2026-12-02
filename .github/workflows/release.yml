@@ -1,4 +1,4 @@
-# Builds the Windows installer, and the files installed copies update themselves from, and adds them to the GitHub
+# Builds the Windows installer and the Linux AppImage and .deb, and the files installed copies update themselves from, and adds them to the GitHub
 # Release whenever a version is cut (a v*.*.* tag, pushed or made by creating a release on GitHub). Cut a version with:
 #   npm version <patch|minor|major|x.y.z> && git push --follow-tags
 # Every installed copy then updates to it, unless it is a pre-release (v1.2.3-beta.1).
@@ -84,3 +84,59 @@ jobs:
           else
             gh release create "$TAG" "${files[@]}" "${feed[@]}" "${pre[@]}" --verify-tag --title "SFX Player $TAG" --generate-notes
           fi
+
+  # The AppImage updates itself from latest-linux.yml, as the installer does from latest.yml. It waits for the Windows
+  # job, which makes the release.
+  linux:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG || github.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+
+      - name: Build the AppImage and .deb
+        run: npm run dist:linux
+
+      - name: Check the built app starts
+        run: |
+          xvfb-run -a release/linux-unpacked/sfx-player --no-sandbox > "$RUNNER_TEMP/app.log" 2>&1 &
+          run=$!
+          sleep 15
+          kill -0 $run 2>/dev/null || { cat "$RUNNER_TEMP/app.log"; echo '::error::The app exited'; exit 1; }
+          pkill -P $run || true; kill $run || true
+
+      - name: Keep the trial build
+        if: env.TAG == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: SFX-Player-linux-trial
+          path: |
+            release/*.AppImage
+            release/*.deb
+          retention-days: 7
+
+      - name: Publish to the GitHub Release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=(release/SFX-Player-x86_64.AppImage release/*.deb)
+          feed=(release/latest-linux.yml)
+          if [[ "$TAG" == *-* ]]; then feed=(); fi
+          ls -l "${files[@]}" "${feed[@]}"
+          gh release upload "$TAG" "${files[@]}" --clobber
+          for f in "${feed[@]}"; do gh release upload "$TAG" "$f" --clobber; done
