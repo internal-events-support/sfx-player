@@ -1,6 +1,6 @@
 {
   "name": "sfx-player",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Sound effects and music playback for shows and events",
   "main": "dist/main/main.js",
   "private": true,
