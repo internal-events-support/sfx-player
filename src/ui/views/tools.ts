@@ -1,6 +1,6 @@
 // Editing tools in sheets: renumber the selected cues, and paste chosen properties from a copied cue.
 import { cueLabel } from '../../shared/types';
-import { button, h } from '../kit';
+import { button, h } from '@neriftafu/app-core/ui/kit';
 import { edit, PASTE_GROUPS, pasteProperties, renumber, selected, store } from '../store';
 import { audioInputs } from '../engine/triggers';
 

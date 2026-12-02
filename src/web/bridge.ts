@@ -1,5 +1,6 @@
 // Runs the app's own interface in a browser: stands in for the window's link to the main process, over HTTP.
 // Loaded before the app's code. Playback stays on the show PC; this copy follows it and sends it commands.
+import { basename, join } from '@neriftafu/app-core/shared/paths';
 (window as unknown as { __apWeb: boolean }).__apWeb = true;
 
 type Fn = (type: string, data: unknown) => void;
@@ -76,12 +77,12 @@ function pickFiles(): Promise<string[]> {
       chosen.clear();
       const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
       box.innerHTML = `<h3>Add audio from the show PC</h3>
-        <div class="wf-roots">${l.roots.map((r) => `<button class="btn sm" data-dir="${esc(r)}">${esc(r.split(/[\\/]/).pop() || r)}</button>`).join('')}</div>
+        <div class="wf-roots">${l.roots.map((r) => `<button class="btn sm" data-dir="${esc(r)}">${esc(basename(r) || r)}</button>`).join('')}</div>
         <div class="wf-path">${esc(l.dir)}</div>
         <div class="wf-list">
           ${l.parent ? `<div class="wf-row dir" data-dir="${esc(l.parent)}">↑ Up</div>` : ''}
-          ${l.dirs.map((d) => `<div class="wf-row dir" data-dir="${esc(l.dir + '\\' + d)}">📁 ${esc(d)}</div>`).join('')}
-          ${l.files.map((f) => `<div class="wf-row file" data-file="${esc(l.dir + '\\' + f)}">♪ ${esc(f)}</div>`).join('')}
+          ${l.dirs.map((d) => `<div class="wf-row dir" data-dir="${esc(join(l.dir, d))}">📁 ${esc(d)}</div>`).join('')}
+          ${l.files.map((f) => `<div class="wf-row file" data-file="${esc(join(l.dir, f))}">♪ ${esc(f)}</div>`).join('')}
           ${!l.dirs.length && !l.files.length ? '<div class="wf-empty">No folders or audio files here.</div>' : ''}
         </div>
         <div class="actions"><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-ok disabled>Add</button></div>`;

@@ -3,7 +3,7 @@ import { walk as walkCues, COLORS, cueById, cueLabel, defaultLevels, displayName
 import { captureMidi, describeMidi, keyCombo, listFollowsTimecode, midiInputs, midiProblem, parseTc, RESERVED_KEYS } from '../engine/triggers';
 import { customProgress } from '../engine/audio';
 import { actionElapsed, liveLevel, liveTrim, preview, runs, stopCue } from '../engine/player';
-import { button, everyFrame, h, icon, popup, segmented, toggle, typingIn } from '../kit';
+import { button, everyFrame, h, icon, popup, segmented, toggle, typingIn } from '@neriftafu/app-core/ui/kit';
 import { absPath, activeList, audioDuration, cueOf, findByNumber, initFade, loadMedia, mediaOf, numberFree, on, selected, setCue, setSelected, store } from '../store';
 import { levelField, matrix } from './matrix';
 
@@ -78,7 +78,7 @@ function render(force: boolean): void {
 }
 
 function typeIcon(c: Cue): string {
-  return ({ audio: 'waveform', fade: 'fade', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc', timecode: 'clock' } as const)[c.type];
+  return ({ audio: 'waveform', fade: 'fadeCurve', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc', timecode: 'clock' } as const)[c.type];
 }
 
 // ---- small builders ---------------------------------------------------------------------------------------

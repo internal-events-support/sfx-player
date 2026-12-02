@@ -1,7 +1,8 @@
 // Settings dialog: playback, display, output patches (with the routing editor), levels, files, keyboard.
+import { join } from '@neriftafu/app-core/shared/paths';
 import { defaultPatch, fmtTime, parseTime, TYPE_LABEL, type CueType, type Db, type Patch, type Settings } from '../../shared/types';
 import { alwaysAudition, deviceChannels, outputDevices, refreshDevices, setAlwaysAudition, syncPatches } from '../engine/player';
-import { button, h, icon, iconButton, popup, segmented, toggle, typingIn } from '../kit';
+import { button, h, icon, iconButton, popup, segmented, toggle, typingIn } from '@neriftafu/app-core/ui/kit';
 import { clearTemplate, edit, on, store } from '../store';
 import { captureMidi, describeMidi, MIDI_ACTIONS, midiInputs, midiProblem } from '../engine/triggers';
 import { levelField, matrix } from './matrix';
@@ -96,7 +97,7 @@ function filesPane(): HTMLElement {
     section('Saving', 'The first save makes a show folder with show.json and an audio folder. Audio you add is copied into it, so the folder can be moved to another computer.',
       row('Save every 30 seconds', sw(s.autosave, (v) => setS((x) => (x.autosave = v)))),
       row('Keep a backup of each save', sw(s.backups, (v) => setS((x) => (x.backups = v))), h('span.s-dim', 'the 20 most recent, in backups'))),
-    store.dir ? section('This show', '', row('Folder', h('span.s-path', store.dir), button('Show', () => void window.ap.reveal(`${store.dir}\\show.json`), 'sm'))) : h('span'));
+    store.dir ? section('This show', '', row('Folder', h('span.s-path', store.dir), button('Show', () => void window.ap.reveal(join(store.dir!, 'show.json')), 'sm'))) : h('span'));
 }
 
 function keysPane(): HTMLElement {

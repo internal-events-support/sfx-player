@@ -1,11 +1,11 @@
 // The masthead (GO, standby cue, notes, new-cue toolbar) and the cue list.
 import { COLORS, cueById, cueLabel, displayName, fmtTime, parseTime, TYPE_LABEL, type Cue, type CueList, type CueType } from '../../shared/types';
 import { actionElapsed, alwaysAudition, anyPaused, clearLoadTime, fadeOf, go, goLockedUntil, loadedTime, loadToTime, pauseAll, panic, playhead, playlistSkip, preview, release, resumeAll, runElapsed, runs, sequenceLength, setPlayhead, start, stopCue, togglePause, type Run } from '../engine/player';
-import { everyFrame, h, icon, menu } from '../kit';
+import { everyFrame, h, icon, menu } from '@neriftafu/app-core/ui/kit';
 import { activeList, addCue, audioDuration, copySelected, cueOf, deleteSelected, edit, emit, flat, groupSelected, mediaOf, moveCues, moveToCell, numberFree, on, search, select, selected, setCue, setSelected, setTemplate, store } from '../store';
 
 export const TYPE_ICON: Record<CueType, string> = {
-  audio: 'waveform', fade: 'fade', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc', timecode: 'clock',
+  audio: 'waveform', fade: 'fadeCurve', group: 'layers', start: 'play', stop: 'stop', pause: 'pause', load: 'download', reset: 'refresh', goto: 'cue', devamp: 'devamp', wait: 'ellipsis', memo: 'doc', timecode: 'clock',
 };
 // No Wait cue: every cue's pre-wait and post-wait do that job. The toolbar shows the common types; the rest are under More.
 const NEW_TYPES: CueType[] = ['audio', 'fade', 'group', 'start', 'stop', 'memo'];

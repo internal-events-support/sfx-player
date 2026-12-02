@@ -11,7 +11,7 @@ import { startMirror } from './mirror';
 import { onWebProblem, WEB } from './web';
 import { pastePropertiesSheet, renumberSheet } from './views/tools';
 import type { UpdateState } from '../shared/types';
-import { confirmSheet, everyFrame, h, icon, menu, segmented } from './kit';
+import { confirmSheet, everyFrame, h, icon, menu, segmented } from '@neriftafu/app-core/ui/kit';
 import { loadDemo } from './demo';
 import { activeList, relinkMissing, addCue, copySelected, deleteSelected, edit, emit, flat, groupSelected, moveSelected, newShowFile, on, openShow, paste, redo, save, select, selected, setMode, setSelected, store, undo } from './store';
 import { addAudio, cueList, editFocused, masthead, toggleFind, toggleLoadToTime } from './views/cuelist';

@@ -1,7 +1,7 @@
 // Sidebar: cue lists, then the cues that are playing now.
 import { COLORS, cueLabel, fmtTime } from '../../shared/types';
 import { actionElapsed, fadeOf, playlistSkip, runElapsed, runs, stopCue, togglePause, type Run } from '../engine/player';
-import { everyFrame, h, icon, iconButton, menu, promptSheet } from '../kit';
+import { everyFrame, h, icon, iconButton, menu, promptSheet } from '@neriftafu/app-core/ui/kit';
 import { timecodeSheet } from './tools';
 import { addList, deleteList, edit, log, on, resizeCart, setList, store } from '../store';
 
@@ -120,7 +120,7 @@ function activeRow(r0: Run): { el: HTMLElement; update(r: Run): void } {
         fadeKind = kind;
         el.classList.remove('fade-in', 'fade-out', 'fade-stop', 'fade-cross');
         if (kind) el.classList.add(`fade-${kind}`);
-        fadeText.replaceChildren(...(kind ? [icon('fade'), FADE_WORDS[kind]] : []));
+        fadeText.replaceChildren(...(kind ? [icon('fadeCurve'), FADE_WORDS[kind]] : []));
         stopB.classList.toggle('now', kind === 'stop');
         stopB.title = kind === 'stop' ? 'Stop this cue at once' : 'Fade this cue out and stop it (press again to stop at once)';
       }
