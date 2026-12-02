@@ -1,25 +1,27 @@
 # SFX Player
 
-A Windows app for playing sound at events and in theatre. It works like the audio side of QLab: a cue list with GO, groups and playlists, fades, loops, carts of buttons, and timecode. Audio comes from files on this PC and goes out of any sound card Windows can use, on up to 64 outputs.
+An app for playing sound at events and in theatre, on Windows and Linux. It works like the audio side of QLab: a cue list with GO, groups and playlists, fades, loops, carts of buttons, and timecode. Audio comes from files on this PC and goes out of any sound card the system can use, on up to 64 outputs.
 
 You can run it from the app, the keyboard, a browser, a phone on the same network, MIDI, [Companion](https://github.com/internal-events-support/companion-module-neriftafu-sfxplayer), or [over HTTP and OSC](docs/remote-control.md). A lighting desk or Stream Deck that's set up for QLab can control it too.
 
 ![The Edit view of a planetarium show, with the walk-in playlist playing, the fade out next, and the waveform of the Jupiter cue](docs/images/app.png)
 
-**[Download the installer](https://github.com/internal-events-support/sfx-player/releases/latest/download/SFX-Player-Setup.exe)**
+**Download: [Windows installer](https://github.com/internal-events-support/sfx-player/releases/latest/download/SFX-Player-Setup.exe) · [Linux AppImage](https://github.com/internal-events-support/sfx-player/releases/latest/download/SFX-Player-x86_64.AppImage) · [Linux .deb](https://github.com/internal-events-support/sfx-player/releases/latest)**
 
 ## Installing
 
 You need:
 
-- 64-bit Windows 10 or 11
+- 64-bit Windows 10 or 11, or 64-bit Linux
 - a sound card. Multichannel interfaces show all their outputs
 
-Run the installer. It doesn't need an administrator. Windows SmartScreen may warn you because the installer isn't code-signed.
+On Windows, run the installer. It doesn't need an administrator. Windows SmartScreen may warn you because the installer isn't code-signed.
+
+On Linux, use the AppImage, which updates itself, or install the .deb. The AppImage needs FUSE: on Ubuntu 24.04 and later that's `sudo apt install libfuse2t64`. Without it, the .deb works as it is. On Linux the sound cards are the ones PipeWire or PulseAudio offers.
 
 Up to 1.0 the app was called Audio Player. It updates to SFX Player by itself, and your settings are copied across the first time it starts.
 
-To remove the app use Settings → Apps in Windows. Your shows aren't touched, and the app's own settings are left in `%APPDATA%\SFX Player`.
+To remove the app use Settings → Apps in Windows, or your package manager on Linux. Your shows aren't touched, and the app's own settings are left in `%APPDATA%\SFX Player` (`~/.config/SFX Player` on Linux).
 
 ### Updates
 
